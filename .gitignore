@@ -1,0 +1,6 @@
+*.exe
+WinDivert.dll
+WinDivert64.sys
+WinDivert*.zip
+/data/
+*.tmp

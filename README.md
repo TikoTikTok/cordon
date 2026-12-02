@@ -1,0 +1,117 @@
+# Cordon
+
+An isolated-by-default virtual network controller for Windows.
+
+Pick an adapter (a VMware VMnet, a Hyper-V vEthernet, a USB Ethernet port with a
+device on it), give this PC an address on it, and Cordon runs the network behind
+it: DHCP, DNS, device access control and a stateful packet firewall. **Nothing on
+that network can reach the internet or your other networks unless you open the
+uplink and allow it with a rule.**
+
+One executable, no installer, no runtime dependencies. The interface is a local
+web page served on `127.0.0.1`.
+
+## What it does
+
+| Area | Details |
+| --- | --- |
+| **Adapter & addressing** | Choose any adapter, set host address and subnet size, optionally leave the adapter's own address alone. Release the adapter back to automatic addressing with one click. Create a Hyper-V internal switch when Hyper-V is present. |
+| **DHCP server** | Pool, lease time, DNS suffix, gateway and DNS options, reservations, persistent leases. Bound to the adapter address, so it never answers on other networks. By default no gateway is advertised while the uplink is closed. |
+| **DNS resolver** | Resolves lease hostnames and custom records. Outside names are refused while isolated (so DNS is not a way out), forwarded only when you allow it. Domain blocklist. Optional sinkhole that answers every unknown name with an address you choose. |
+| **Access control** | Known-devices-only admission, per-device reserved address, per-device block (no lease, all traffic dropped), and "require a lease" to drop clients that set their own static address. |
+| **Firewall** | Ordered first-match rules over three chains (`input` clients → this PC, `forward` clients → outside, `output` this PC → clients), per-chain default policy, connection tracking, per-rule hit counters, live log of dropped packets. |
+| **Uplink ("Network out")** | Off by default. When on, Windows NAT (WinNAT) carries traffic out, and only what the `forward` chain allows gets through. A default rule keeps clients out of private LAN ranges even then. |
+| **Multiple networks** | Each with its own adapter, services and rules. |
+| **Config** | JSON export / import. Everything lives in `%ProgramData%\Cordon`. |
+
+## Run
+
+```powershell
+.\build.ps1          # go vet, go test, build cordon.exe
+.\cordon.exe         # asks for administrator rights, opens http://127.0.0.1:7878
+```
+
+Keep the console window open. Closing it (or **Settings → Quit**) stops every
+network and closes every uplink.
+
+Flags: `-port 7878`, `-data <dir>`, `-no-browser`, `-no-elevate`, and
+`-dry-run` (makes no system changes; DHCP and DNS listen on `127.0.0.1:6767` and
+`127.0.0.1:5454` so the whole interface can be explored safely).
+
+### Packet engine
+
+Per-packet rules are enforced with [WinDivert](https://github.com/basil00/WinDivert),
+an open-source signed capture driver. It is not bundled. Install it once:
+
+```powershell
+.\scripts\get-windivert.ps1
+```
+
+The script downloads the official release, verifies the driver's Authenticode
+signature, prints the file hashes and puts `WinDivert.dll` and `WinDivert64.sys`
+beside `cordon.exe`. Restart Cordon afterwards.
+
+Without the engine Cordon still isolates (no NAT, forwarding disabled, no
+gateway advertised) and still runs DHCP/DNS/access control, but:
+
+- firewall rules are not enforced per packet; allow-rules of the `input` chain
+  are mirrored into Windows Firewall so services stay reachable;
+- the uplink is **held closed**, unless you explicitly tick "open the uplink
+  without packet filtering".
+
+## How isolation is enforced
+
+1. **No route out.** With the uplink off Cordon removes its NAT, disables IPv4
+   forwarding on the adapter and (by default) advertises no gateway.
+2. **Packet engine.** Every IPv4 packet to, from or through this PC that involves
+   the network's subnet is intercepted and reinjected only if the rules allow it.
+   DHCP itself is exempt so address assignment never depends on the rule set.
+3. **Fail closed.** The uplink is opened only after the packet engine is
+   confirmed running. Stopping a network, quitting, or a failed apply removes the
+   NAT. On start Cordon re-asserts the closed state for every stopped network.
+
+Order of evaluation for a packet: blocked device → established connection →
+lease requirement → rules top to bottom → chain default.
+
+## Limits you should know
+
+- **IPv4 only.** IPv6 is never forwarded by Cordon, but it is not filtered either.
+- **Same-segment traffic** (client ↔ client) never passes through this PC, so no
+  host firewall can filter it. Use separate networks to separate clients.
+- **VMware VMnet8** has VMware's own NAT service, which gives guests internet
+  access regardless of Cordon. Use a host-only VMnet. Turn off VMware's DHCP for
+  the VMnet you hand to Cordon. The interface warns about both.
+- **WinNAT** picks the outgoing interface from the Windows routing table and may
+  refuse a second NAT network on some builds; the error is shown as-is.
+- If the process is killed (not closed), an open uplink stays open until the
+  next start. Close the window or use Quit.
+- Non-first IP fragments carry no ports and fall through to the chain default.
+
+## Verification status
+
+Verified here by automated tests and a dry-run session: DHCP protocol handling
+(offer/request/ack/nak, reservations, admission, pool exhaustion, real UDP
+socket), DNS (local, blocklist, sinkhole, forwarding), firewall rule and
+connection-tracking logic, configuration validation, the generated PowerShell
+(syntax and every cmdlet/parameter name checked against the installed modules),
+adapter discovery, the HTTP API and the interface.
+
+**Not yet exercised on a live elevated system:** applying the adapter/NAT/Windows
+Firewall script, DHCP over a real broadcast segment, and the WinDivert binding
+(packet interception). Test with a throwaway VM before relying on it, in
+particular that forwarded traffic is filtered while the uplink is open.
+
+## Layout
+
+```
+main.go                 flags, elevation, lifecycle
+internal/model          configuration + validation
+internal/sysnet         adapter / NAT / Windows Firewall via PowerShell
+internal/dhcp           DHCPv4 server
+internal/dns            resolver
+internal/fw             rule engine, connection tracking, WinDivert binding
+internal/core           reconciles configuration with the running system
+internal/api            loopback HTTP API (session token + Host check)
+ui/                     embedded web interface (no build step)
+scripts/                WinDivert fetch script
+```
