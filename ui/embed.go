@@ -3,5 +3,5 @@ package ui
 
 import "embed"
 
-//go:embed index.html app.css app.js
+//go:embed index.html app.css app.js inspect.js
 var Files embed.FS

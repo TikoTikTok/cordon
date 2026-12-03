@@ -15,6 +15,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"cordon/internal/core"
@@ -95,7 +96,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	// ?adapter=<name> watches any adapter of this PC instead of the network.
 	api.HandleFunc("GET /api/networks/{id}/traffic", func(w http.ResponseWriter, r *http.Request) {
-		snap, err := s.m.Traffic(r.PathValue("id"), r.URL.Query().Get("adapter"))
+		snap, err := s.m.Traffic(r.PathValue("id"), r.URL.Query().Get("adapter"), r.URL.Query().Get("pf"))
 		why := ""
 		if err != nil {
 			why = err.Error()
@@ -114,6 +115,36 @@ func (s *Server) Handler() http.Handler {
 	})
 	api.HandleFunc("POST /api/networks/{id}/capture/reveal", func(w http.ResponseWriter, r *http.Request) {
 		done(w, s.m.RevealCapture(r.PathValue("id"), r.URL.Query().Get("adapter")))
+	})
+	api.HandleFunc("GET /api/networks/{id}/packets/{pid}", func(w http.ResponseWriter, r *http.Request) {
+		pid, _ := strconv.ParseUint(r.PathValue("pid"), 10, 64)
+		d, err := s.m.Packet(r.PathValue("id"), r.URL.Query().Get("adapter"), pid)
+		if err != nil {
+			fail(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, d)
+	})
+	api.HandleFunc("GET /api/networks/{id}/packets/{pid}/conversation", func(w http.ResponseWriter, r *http.Request) {
+		pid, _ := strconv.ParseUint(r.PathValue("pid"), 10, 64)
+		c, err := s.m.Conversation(r.PathValue("id"), r.URL.Query().Get("adapter"), pid)
+		if err != nil {
+			fail(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, c)
+	})
+	api.HandleFunc("GET /api/tlskeys", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, s.m.KeyLogState())
+	})
+	api.HandleFunc("POST /api/tlskeys", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ On bool }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if err := s.m.SetKeyLog(body.On); err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, s.m.KeyLogState())
 	})
 	api.HandleFunc("POST /api/adapters/refresh", func(w http.ResponseWriter, r *http.Request) {
 		s.m.RefreshProbe()

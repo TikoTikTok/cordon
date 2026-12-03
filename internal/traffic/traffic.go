@@ -13,7 +13,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"cordon/internal/dissect"
 )
 
 const (
@@ -22,6 +25,8 @@ const (
 	maxRemotes  = 4000
 	packetRing  = 400
 	pcapMaxSize = 512 << 20
+	rawMaxBytes = 64 << 20 // raw packets kept for inspection
+	rawMaxPkts  = 200000
 )
 
 type Sample struct {
@@ -78,6 +83,59 @@ type Packet struct {
 	Len     int    `json:"len"`
 	Flags   string `json:"flags"`
 	Allowed bool   `json:"allowed"`
+	ID      uint64 `json:"id"`
+	App     string `json:"app"`  // highest protocol recognised
+	Info    string `json:"info"` // one-line summary
+}
+
+// rawPkt is a captured packet kept for the inspector.
+type rawPkt struct {
+	id      uint64
+	t       time.Time
+	data    []byte
+	allowed bool
+	up      bool
+	key     flowKey
+	meta    atomic.Pointer[pktMeta]
+}
+
+// pktMeta is the decoded summary of a packet, computed on first use.
+type pktMeta struct {
+	app, info, hay string
+}
+
+func (p *rawPkt) describe() *pktMeta {
+	if m := p.meta.Load(); m != nil {
+		return m
+	}
+	d := dissect.Dissect(p.data)
+	m := &pktMeta{app: d.Proto, info: d.Info}
+	v := p.view()
+	m.hay = strings.ToLower(fmt.Sprintf("%s %s %s:%d %s:%d %s %s", d.Proto, v.Proto, v.Src, v.SPort, v.Dst, v.DPort, d.Info, map[bool]string{true: "", false: "dropped"}[p.allowed]))
+	p.meta.Store(m)
+	return m
+}
+
+// view builds the packet-list entry of a stored packet.
+func (p *rawPkt) view() Packet {
+	v := Packet{T: p.t.UnixMilli(), Dir: map[bool]string{true: "up", false: "down"}[p.up], Len: len(p.data), Allowed: p.allowed, ID: p.id}
+	b := p.data
+	if len(b) >= 20 {
+		v.Proto = protoName(b[9])
+		v.Src, v.Dst = netip.AddrFrom4([4]byte(b[12:16])).String(), netip.AddrFrom4([4]byte(b[16:20])).String()
+		v.Len = max(int(binary.BigEndian.Uint16(b[2:4])), len(b))
+		ihl := int(b[0]&0x0F) * 4
+		if (b[9] == 6 || b[9] == 17) && len(b) >= ihl+4 {
+			v.SPort, v.DPort = binary.BigEndian.Uint16(b[ihl:]), binary.BigEndian.Uint16(b[ihl+2:])
+			if b[9] == 6 && len(b) >= ihl+14 {
+				v.Flags = flagString(b[ihl+13] & 0x3F)
+			}
+		}
+	}
+	if m := p.meta.Load(); m != nil {
+		v.App, v.Info = m.app, m.info
+	}
+	return v
 }
 
 // Recorder aggregates packets for one network.
@@ -96,6 +154,9 @@ type Recorder struct {
 	remotes  map[netip.Addr]*remoteStat
 	names    map[netip.Addr]string
 	packets  []Packet
+	raws     []*rawPkt
+	rawBytes int
+	nextID   uint64
 
 	source string
 	note   string
@@ -321,8 +382,20 @@ func (r *Recorder) Observe(raw []byte, allowed bool) {
 	if up {
 		dir = "up"
 	}
+	r.nextID++
+	cp := append([]byte(nil), raw...)
+	r.raws = append(r.raws, &rawPkt{id: r.nextID, t: now, data: cp, allowed: allowed, up: up, key: k})
+	r.rawBytes += len(cp)
+	if r.rawBytes > rawMaxBytes || len(r.raws) > rawMaxPkts {
+		drop := 0
+		for drop < len(r.raws) && (r.rawBytes > rawMaxBytes*9/10 || len(r.raws)-drop > rawMaxPkts*9/10) {
+			r.rawBytes -= len(r.raws[drop].data)
+			drop++
+		}
+		r.raws = append([]*rawPkt(nil), r.raws[drop:]...)
+	}
 	r.packets = append(r.packets, Packet{T: now.UnixMilli(), Dir: dir, Proto: protoName(proto), Src: src.String(), Dst: dst.String(),
-		SPort: sport, DPort: dport, Len: size, Flags: flagString(flags), Allowed: allowed})
+		SPort: sport, DPort: dport, Len: size, Flags: flagString(flags), Allowed: allowed, ID: r.nextID})
 	if len(r.packets) > packetRing*2 {
 		r.packets = append([]Packet{}, r.packets[len(r.packets)-packetRing:]...)
 	}
@@ -502,6 +575,8 @@ type Snapshot struct {
 	Remotes   []Named      `json:"remotes"`
 	Flows     []FlowView   `json:"flows"`
 	Packets   []Packet     `json:"packets"`
+	Searched  int          `json:"searched,omitempty"` // packets the filter looked at
+	Stored    int          `json:"stored"`
 	Capture   CaptureView  `json:"capture"`
 }
 
@@ -518,12 +593,14 @@ func topNamed(in []Named, n int) []Named {
 	return in
 }
 
-func (r *Recorder) Snapshot() Snapshot {
+// Snapshot returns the current view. filter, when set, limits the packet
+// list to packets whose summary contains every space-separated term.
+func (r *Recorder) Snapshot(filter ...string) Snapshot {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := Snapshot{Source: r.source, Note: r.note, Series: append([]Sample{}, r.series...), Total: r.total,
 		FlowCount: len(r.flows), Clients: []ClientView{}, Protos: []Named{}, Services: []Named{}, Remotes: []Named{},
-		Flows: []FlowView{}, Packets: []Packet{},
+		Flows: []FlowView{}, Packets: []Packet{}, Stored: len(r.raws),
 		Capture: CaptureView{Active: r.pcapBuf != nil, Path: r.pcapPath, Pkts: r.pcapPkts, Bytes: r.pcapBytes, Note: r.pcapNote}}
 
 	for ip, c := range r.clients {
@@ -577,11 +654,26 @@ func (r *Recorder) Snapshot() Snapshot {
 			RateUp: f.rateUp, RateDown: f.rateDown, Pkts: f.up.Pkts + f.down.Pkts, Dropped: f.dropped,
 			Flags: flagString(f.flags), First: f.first.Unix(), Last: f.last.Unix()})
 	}
-	p := r.packets
-	if len(p) > 200 {
-		p = p[len(p)-200:]
+	if len(filter) > 0 && strings.TrimSpace(filter[0]) != "" {
+		raws := r.raws // eviction copies, so this view stays valid without the lock
+		r.mu.Unlock()
+		s.Packets, s.Searched = searchPackets(raws, strings.Fields(strings.ToLower(filter[0])))
+		r.mu.Lock()
+		return s
 	}
-	s.Packets = append(s.Packets, p...)
+	from := max(0, len(r.packets)-200)
+	for i := from; i < len(r.packets); i++ {
+		pk := &r.packets[i]
+		if pk.Info == "" {
+			if rp, ok := r.rawLocked(pk.ID); ok {
+				m := rp.describe()
+				pk.App, pk.Info = m.app, m.info
+			} else {
+				pk.App, pk.Info = pk.Proto, "-"
+			}
+		}
+	}
+	s.Packets = append(s.Packets, r.packets[from:]...)
 	return s
 }
 
@@ -650,4 +742,85 @@ func (r *Recorder) LearnDNS(raw []byte) {
 		}
 		off += rdlen
 	}
+}
+
+func (r *Recorder) rawLocked(id uint64) (*rawPkt, bool) {
+	if len(r.raws) == 0 {
+		return nil, false
+	}
+	i := int(id) - int(r.raws[0].id)
+	if i < 0 || i >= len(r.raws) || r.raws[i].id != id {
+		return nil, false
+	}
+	return r.raws[i], true
+}
+
+// searchPackets returns up to 200 of the newest stored packets matching all
+// terms, within a time budget, and how many packets it looked at.
+func searchPackets(raws []*rawPkt, terms []string) ([]Packet, int) {
+	deadline := time.Now().Add(250 * time.Millisecond)
+	var picked []Packet
+	n := 0
+	for i := len(raws) - 1; i >= 0 && len(picked) < 200; i-- {
+		if n&255 == 0 && n > 0 && time.Now().After(deadline) {
+			break
+		}
+		n++
+		m := raws[i].describe()
+		ok := true
+		for _, t := range terms {
+			if !strings.Contains(m.hay, t) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			picked = append(picked, raws[i].view())
+		}
+	}
+	out := make([]Packet, 0, len(picked))
+	for i := len(picked) - 1; i >= 0; i-- {
+		out = append(out, picked[i])
+	}
+	return out, n
+}
+
+// RawPacket is a stored packet with its capture details.
+type RawPacket struct {
+	ID      uint64
+	T       time.Time
+	Data    []byte
+	Allowed bool
+	Up      bool
+}
+
+// Raw returns a stored packet by id.
+func (r *Recorder) Raw(id uint64) (RawPacket, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.rawLocked(id)
+	if !ok {
+		return RawPacket{}, false
+	}
+	return RawPacket{p.id, p.t, p.data, p.allowed, p.up}, true
+}
+
+// Conversation returns every stored packet of the connection packet id
+// belongs to, oldest first, and whether older packets were already evicted.
+func (r *Recorder) Conversation(id uint64) (pkts []RawPacket, truncated bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.rawLocked(id)
+	if !ok {
+		return nil, false
+	}
+	for _, x := range r.raws {
+		if x.key == p.key {
+			pkts = append(pkts, RawPacket{x.id, x.t, x.data, x.allowed, x.up})
+		}
+	}
+	if f := r.flows[p.key]; f != nil && len(r.raws) > 0 && f.first.Before(r.raws[0].t) {
+		truncated = true
+	}
+	return pkts, truncated
 }

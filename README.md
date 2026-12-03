@@ -119,6 +119,44 @@ Recordings are written to `%ProgramData%\Cordon\captures` as raw-IP pcap
 files and stop on their own at 512 MB. Everything is kept in memory for the
 last five minutes only; nothing but a recording you start is written to disk.
 
+## Packet inspector
+
+Click any packet on the Traffic page to open the inspector.
+
+- **Packet**: every layer with named fields: IPv4, TCP (with options), UDP,
+  ICMP (including the quoted packet in errors), IGMP, DNS / mDNS / LLMNR,
+  DHCP, NTP, HTTP, SSDP, TLS records and handshakes (SNI, ALPN, cipher suites,
+  supported versions, key share groups, certificates in TLS 1.2), QUIC long
+  headers and SSH banners. Hovering a field highlights its bytes in the hex
+  view and hovering a byte highlights the field it belongs to. The hex view can
+  be switched off. Arrow keys move through the packet list.
+- **Connection**: the packet's TCP connection (or UDP conversation) rebuilt in
+  order, with retransmissions dropped and missing data marked. HTTP/1.x and
+  HTTP/2 messages are listed with their headers and bodies; chunked transfer
+  and gzip, deflate and Brotli encodings are decoded. JSON and XML bodies open
+  as collapsible trees (or pretty-printed / raw / hex), form posts as a table,
+  images as a preview. The whole stream is available as text or hex.
+- **Filter**: the box above the packet list searches the stored history
+  (protocol, address, port or any word of the summary, e.g. `http json`,
+  `dns example.com`, `tls cdn`, `dropped`).
+
+The most recent 64 MB (at most 200,000 packets) are kept in memory per
+network or watched adapter.
+
+### HTTPS
+
+HTTPS payloads are encrypted, so by default the inspector shows the TLS
+handshake only: version, cipher suite, server name and application protocol.
+**HTTPS decryption** (button on the Traffic page, off by default) sets
+`SSLKEYLOGFILE` for your Windows user so browsers that honour it (Chrome, Edge,
+Firefox) write their TLS session keys to `%LOCALAPPDATA%\Cordon	ls-keys.log`;
+Cordon then decrypts those connections (TLS 1.3 and TLS 1.2 AEAD suites) and
+decodes the HTTP inside, HTTP/2 included. Browsers must be restarted, and only
+connections opened afterwards can be decrypted. It does not cover other
+devices, apps that ignore the variable, or HTTP/3 (QUIC). Anyone holding both
+the key file and a capture can read those sessions; turning the option off
+removes the variable and deletes the file.
+
 ## Verification status
 
 Verified here by automated tests and a dry-run session: DHCP protocol handling
@@ -130,6 +168,11 @@ adapter discovery, the HTTP API and the interface.
 
 The traffic recorder, pcap writer and the Traffic page were verified with unit
 tests and simulated traffic in dry-run.
+
+The dissectors, connection rebuilding, HTTP/1.x and HTTP/2 parsing and TLS
+decryption are covered by tests that include real `crypto/tls` sessions
+(HTTP/2 over TLS 1.3 and HTTP/1.1 over TLS 1.2) cut into TCP packets, and by
+corrupted and truncated input.
 
 **Not yet exercised on a live elevated system:** applying the adapter/NAT/Windows
 Firewall script, DHCP over a real broadcast segment, the WinDivert binding
@@ -146,6 +189,10 @@ internal/sysnet         adapter / NAT / Windows Firewall via PowerShell
 internal/dhcp           DHCPv4 server
 internal/dns            resolver
 internal/fw             rule engine, connection tracking, WinDivert binding
+internal/traffic        live traffic recorder, packet store, capture sources, pcap
+internal/dissect        protocol decoders for the packet inspector
+internal/stream         TCP reassembly, HTTP/1.x and HTTP/2 messages, body decoding
+internal/tlsdec         TLS 1.2 / 1.3 decryption from an NSS key log
 internal/core           reconciles configuration with the running system
 internal/api            loopback HTTP API (session token + Host check)
 ui/                     embedded web interface (no build step)

@@ -316,12 +316,12 @@ func (m *Manager) recFor(id, adapter string) (*traffic.Recorder, string, error) 
 	return nil, name, errors.New("the network is not running")
 }
 
-func (m *Manager) Traffic(id, adapter string) (traffic.Snapshot, error) {
+func (m *Manager) Traffic(id, adapter, filter string) (traffic.Snapshot, error) {
 	rec, _, err := m.recFor(id, adapter)
 	if err != nil {
 		return traffic.Snapshot{}, err
 	}
-	return rec.Snapshot(), nil
+	return rec.Snapshot(filter), nil
 }
 
 // Capture starts or stops pcap recording and returns the file path.

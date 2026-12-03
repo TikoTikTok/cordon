@@ -586,6 +586,8 @@ const trSource = () => {
   return best ? best.name : '';
 };
 const trQ = () => { const a = trSource(); return a ? '?adapter=' + encodeURIComponent(a) : ''; };
+S.trPF = '';
+const trPollQ = () => { const q = trQ(); return S.trPF ? q + (q ? '&' : '?') + 'pf=' + encodeURIComponent(S.trPF) : q; };
 const trPicker = () => { const v = trSource();
   return `<label class="row" style="gap:8px"><span class="muted">Watching</span><select id="tr-src">
     <option value="" ${v === '' ? 'selected' : ''}>This network: ${esc(cur().config.name)}</option>
@@ -608,7 +610,7 @@ async function pollTraffic() {
   if (S.stopped) return;
   if (S.page === 'traffic' && S.st && cur()) {
     try {
-      const r = await api('GET', `/api/networks/${S.netId}/traffic${trQ()}`);
+      const r = await api('GET', `/api/networks/${S.netId}/traffic${trPollQ()}`);
       const had = !!S.tr;
       const why = r.running ? '' : (r.why || ''), whyChanged = why !== S.trWhy; S.trWhy = why;
       S.tr = r.running ? r.traffic : null;
@@ -712,24 +714,26 @@ Object.assign(LIVE, {
   },
   trpkts() {
     const p = S.trPkts.slice(-120).reverse();
-    if (!p.length) return '<div class="empty">No packets yet.</div>';
-    return `<div class="scroll tall pk">${p.map((k) => { const d = new Date(k.t);
-      return `<div class="${k.allowed ? '' : 'dropped'}"><time>${d.toLocaleTimeString('en-GB')}.${String(d.getMilliseconds()).padStart(3, '0')}</time><span class="dir ${k.dir}">${k.dir === 'up' ? '▲' : '▼'}</span><span class="pr">${esc(k.proto)}</span>
-        <span class="ad">${esc(k.src)}${k.sport ? ':' + k.sport : ''} → ${esc(k.dst)}${k.dport ? ':' + k.dport : ''}</span><span class="fl">${esc(k.flags)}</span><span class="ln">${k.len} B</span><span class="vd">${k.allowed ? '' : 'DROP'}</span></div>`; }).join('')}</div>`;
+    const t = S.tr || {};
+    const scope = S.trPF ? `<div class="pk-note">${p.length >= 120 ? 'Newest 120 matches' : num(p.length) + ' match' + (p.length === 1 ? '' : 'es')} · searched ${num(t.searched || 0)} of ${num(t.stored || 0)} stored packets</div>` : '';
+    if (!p.length) return scope + `<div class="empty">${S.trPF ? 'No stored packets match “' + esc(S.trPF) + '”.' : 'No packets yet.'}</div>`;
+    return scope + `<div class="scroll tall pk">${p.map((k) => { const d = new Date(k.t);
+      return `<div class="${k.allowed ? '' : 'dropped'} ${INS.id === k.id ? 'sel' : ''}" data-act="tr-pkt" data-id="${k.id}" title="Click to inspect"><time>${d.toLocaleTimeString('en-GB')}.${String(d.getMilliseconds()).padStart(3, '0')}</time><span class="dir ${k.dir}">${k.dir === 'up' ? '▲' : '▼'}</span><span class="pr app-${esc((k.app || k.proto).toLowerCase())}">${esc(k.app || k.proto)}</span>
+        <span class="ad">${esc(k.src)}${k.sport ? ':' + k.sport : ''} → ${esc(k.dst)}${k.dport ? ':' + k.dport : ''}</span><span class="inf">${esc(k.info || '')}</span><span class="ln">${k.len} B</span><span class="vd">${k.allowed ? '' : 'DROP'}</span></div>`; }).join('')}</div>`;
   },
 });
 
 PAGES.traffic = () => {
   const intro = head('Traffic', 'Live view of throughput, who is talking to what, every connection and the packets themselves, for this network or any adapter of this PC.');
   if (!S.tr) return `${intro}<div class="row">${trPicker()}</div><section class="card"><div class="empty">${esc(S.trWhy ? (trSource() ? S.trWhy : (rt().status === 'stopped' ? 'This network is stopped. Start it, or pick an adapter above to watch.' : 'This network is not carrying traffic yet. Pick an adapter above to watch another connection.')) : 'Waiting for the first measurements…')}</div></section>`;
-  return `${intro}<div class="row">${trPicker()}<div class="row" data-live="trhead">${LIVE.trhead()}</div><span class="grow"></span><div class="row" data-live="trbtns">${LIVE.trbtns()}</div></div>${liveBox('trnote')}
+  return `${intro}<div class="row">${trPicker()}<div class="row" data-live="trhead">${LIVE.trhead()}</div><span class="grow"></span><button class="btn sm ${INS.keys && INS.keys.enabled ? '' : 'ghost'}" data-act="in-keys" data-on="${INS.keys && INS.keys.enabled ? '0' : '1'}" title="Decrypt HTTPS made by browsers on this PC">${ic(INS.keys && INS.keys.enabled ? 'unlock' : 'lock')}HTTPS decryption: ${INS.keys && INS.keys.enabled ? 'on' : 'off'}</button><div class="row" data-live="trbtns">${LIVE.trbtns()}</div></div>${liveBox('trnote')}
     ${liveBox('trkpi', 'div', 'grid cols-4')}
     <section class="card"><header><h3>Throughput</h3><p>last 5 minutes, one point per second</p><span class="grow"></span>
       <div class="legend inline"><span><i class="ln" style="background:${VIZ.down}"></i>Download (to clients)</span><span><i class="ln" style="background:${VIZ.up}"></i>Upload (from clients)</span></div></header>
       <div class="body" data-live="trchart" style="padding:12px 14px 8px">${LIVE.trchart()}</div></section>
     <div class="grid cols-3">${card('Top clients', liveBox('trclients'), { sub: 'by data' })}${card('Protocols', liveBox('trmix'))}${card('Top destinations', liveBox('trremotes'), { sub: 'by data' })}</div>
     ${card('Connections', liveBox('trflows'), { tight: true, tools: `<input type="text" class="mono" id="tr-filter" style="width:260px" placeholder="filter: address, name, service, port" value="${esc(S.trFilter)}" spellcheck="false">${S.trFilter ? '<button class="btn sm ghost" data-act="tr-filter" data-v="">Clear</button>' : ''}` })}
-    ${card('Packets', liveBox('trpkts'), { tight: true, sub: 'most recent first', tools: `<button class="btn sm" data-act="tr-pause">${S.trPause ? ic('play') + 'Resume' : ic('pause') + 'Pause'}</button>` })}`;
+    ${card('Packets', liveBox('trpkts'), { tight: true, sub: 'most recent first · click a packet to inspect it', tools: `<input type="text" class="mono" id="tr-pf" style="width:240px" placeholder="filter: http, dns, tls, json, 10.0.0.5, 443" value="${esc(S.trPF)}" spellcheck="false"><button class="btn sm" data-act="tr-pause">${S.trPause ? ic('play') + 'Resume' : ic('pause') + 'Pause'}</button>` })}`;
 };
 
 Object.assign(ACT, {
@@ -742,6 +746,8 @@ Object.assign(ACT, {
   'tr-reveal': () => api('POST', `/api/networks/${S.netId}/capture/reveal${trQ()}`),
 });
 document.addEventListener('change', (e) => { if (e.target.id === 'tr-src') { S.trSrc = e.target.value; S.tr = null; S.trPkts = []; S.trWhy = ''; renderPage(); } });
+let pfTimer = 0;
+document.addEventListener('input', (e) => { if (e.target.id === 'tr-pf') { clearTimeout(pfTimer); pfTimer = setTimeout(async () => { S.trPF = e.target.value.trim(); const p = S.trPause; S.trPause = false; try { const r = await api('GET', `/api/networks/${S.netId}/traffic${trPollQ()}`); if (r.running) { S.tr = r.traffic; S.trPkts = r.traffic.packets; renderLiveOne('trpkts'); } } finally { S.trPause = p; } }, 250); } });
 document.addEventListener('input', (e) => { if (e.target.id === 'tr-filter') { S.trFilter = e.target.value; renderLiveOne('trflows'); } });
 let hoverRaf = 0;
 document.addEventListener('pointermove', (e) => {

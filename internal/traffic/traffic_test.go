@@ -2,9 +2,11 @@ package traffic
 
 import (
 	"encoding/binary"
+	"math/rand"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -88,5 +90,37 @@ func TestLearnDNS(t *testing.T) {
 	}
 	for i := range pkt {
 		r.LearnDNS(pkt[:i]) // truncated input must not panic
+	}
+}
+
+func TestPacketFilterAndInspectorStore(t *testing.T) {
+	r := New(netip.MustParsePrefix("10.77.0.0/24"), netip.MustParseAddr("10.77.0.1"))
+	rng := rand.New(rand.NewSource(1))
+	c := netip.MustParseAddr("10.77.0.100")
+	showcase(r, c, rng)
+	for i := 0; i < 3000; i++ { // noise after the interesting part
+		r.Observe(BuildPacket(6, c, netip.MustParseAddr("203.0.113.10"), 50000, 443, 0x18, 1200), true)
+	}
+	s := r.Snapshot("http json")
+	if len(s.Packets) == 0 || s.Searched == 0 {
+		t.Fatalf("filter found nothing (searched %d)", s.Searched)
+	}
+	for _, p := range s.Packets {
+		if p.App != "HTTP" || !strings.Contains(strings.ToLower(p.Info), "json") {
+			t.Errorf("unexpected match: %+v", p)
+		}
+	}
+	if s := r.Snapshot("client hello cdn.example.com"); len(s.Packets) != 1 || s.Packets[0].App != "TLS" {
+		t.Errorf("TLS hello not found: %+v", s.Packets)
+	}
+	if s := r.Snapshot("dns api.example.org"); len(s.Packets) != 2 {
+		t.Errorf("want query and answer, got %d", len(s.Packets))
+	}
+	conv, _ := r.Conversation(s.Packets[0].ID)
+	if len(conv) < 10 {
+		t.Errorf("conversation too short: %d packets", len(conv))
+	}
+	if _, ok := r.Raw(s.Packets[0].ID); !ok {
+		t.Error("raw packet missing")
 	}
 }
