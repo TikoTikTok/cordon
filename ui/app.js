@@ -527,7 +527,7 @@ const ACT = {
     if (!await confirmBox('Quit Cordon?', 'Every network stops and every uplink is closed.', 'Quit', 'danger')) return;
     S.stopped = true;
     try { await api('POST', '/api/quit'); } catch (e) { /* already gone */ }
-    app.innerHTML = '<div class="boot">Cordon has stopped. You can close this tab.</div>';
+    app.innerHTML = '<div class="boot">Cordon has stopped.</div>';
   },
 };
 

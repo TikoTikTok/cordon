@@ -8,8 +8,8 @@ it: DHCP, DNS, device access control and a stateful packet firewall. **Nothing o
 that network can reach the internet or your other networks unless you open the
 uplink and allow it with a rule.**
 
-One executable, no installer, no runtime dependencies. The interface is a local
-web page served on `127.0.0.1`.
+One executable, no installer. It runs as a normal desktop app in its own window
+(no browser, no console), using the WebView2 runtime that ships with Windows 11.
 
 ## What it does
 
@@ -28,15 +28,17 @@ web page served on `127.0.0.1`.
 
 ```powershell
 .\build.ps1          # go vet, go test, build cordon.exe
-.\cordon.exe         # asks for administrator rights, opens http://127.0.0.1:7878
+.\cordon.exe         # asks for administrator rights, opens the Cordon window
 ```
 
-Keep the console window open. Closing it (or **Settings → Quit**) stops every
-network and closes every uplink.
+Closing the window (or **Settings → Quit**) stops every network and closes every
+uplink.
 
-Flags: `-port 7878`, `-data <dir>`, `-no-browser`, `-no-elevate`, and
-`-dry-run` (makes no system changes; DHCP and DNS listen on `127.0.0.1:6767` and
-`127.0.0.1:5454` so the whole interface can be explored safely).
+Flags: `-dry-run` (makes no system changes; DHCP and DNS listen on
+`127.0.0.1:6767` and `127.0.0.1:5454` so the whole interface can be explored
+safely), `-data <dir>`, `-port 7878`, `-no-elevate`, `-browser` (show the
+interface in your browser instead of the app window) and `-headless` (no
+interface, serve only).
 
 ### Packet engine
 
