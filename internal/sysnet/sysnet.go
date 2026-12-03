@@ -88,7 +88,7 @@ func wfGroup(id string) string { return "Cordon:" + id }
 
 func runPS(script string, timeout time.Duration) (string, error) {
 	full := "$ProgressPreference='SilentlyContinue'\n$ErrorActionPreference='Stop'\ntry {\n" + script +
-		"\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }\n"
+		"\n} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }\nexit 0\n"
 	u := utf16.Encode([]rune(full))
 	raw := make([]byte, len(u)*2)
 	for i, c := range u {
