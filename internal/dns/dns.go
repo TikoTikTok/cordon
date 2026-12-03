@@ -21,6 +21,8 @@ type Config struct {
 	Blocklist []string
 	// Resolve looks up a local name (lower case, no trailing dot).
 	Resolve func(name string) (netip.Addr, bool)
+	// OnAnswer is told every address a forwarded answer contained.
+	OnAnswer func(name string, ip netip.Addr)
 }
 
 type Stats struct {
@@ -266,6 +268,11 @@ func (s *Server) Handle(msg []byte, client string, tcp bool) []byte {
 	case cfg.Forward && len(cfg.Upstreams) > 0:
 		if r := forward(msg, cfg.Upstreams, tcp); r != nil {
 			resp, result = r, "forwarded"
+			if cfg.OnAnswer != nil {
+				for _, ip := range answersA(r) {
+					cfg.OnAnswer(name, ip)
+				}
+			}
 			count(func(st *Stats) { st.Forwarded++ })
 		} else {
 			resp, result = answer(msg, end, servfail), "upstream failed"
@@ -292,6 +299,52 @@ func (s *Server) Handle(msg []byte, client string, tcp bool) []byte {
 	}
 	s.mu.Unlock()
 	return resp
+}
+
+// answersA extracts the A records of a DNS response.
+func answersA(msg []byte) []netip.Addr {
+	if len(msg) < 12 {
+		return nil
+	}
+	qd, an := int(binary.BigEndian.Uint16(msg[4:6])), int(binary.BigEndian.Uint16(msg[6:8]))
+	off := 12
+	skipName := func() bool {
+		for off < len(msg) {
+			l := int(msg[off])
+			if l == 0 {
+				off++
+				return true
+			}
+			if l&0xC0 == 0xC0 {
+				off += 2
+				return true
+			}
+			off += 1 + l
+		}
+		return false
+	}
+	for i := 0; i < qd; i++ {
+		if !skipName() {
+			return nil
+		}
+		off += 4
+	}
+	var out []netip.Addr
+	for i := 0; i < an && i < 32; i++ {
+		if !skipName() || off+10 > len(msg) {
+			break
+		}
+		typ, rdlen := binary.BigEndian.Uint16(msg[off:off+2]), int(binary.BigEndian.Uint16(msg[off+8:off+10]))
+		off += 10
+		if off+rdlen > len(msg) {
+			break
+		}
+		if typ == 1 && rdlen == 4 {
+			out = append(out, netip.AddrFrom4([4]byte(msg[off:off+4])))
+		}
+		off += rdlen
+	}
+	return out
 }
 
 func forward(msg []byte, upstreams []string, tcp bool) []byte {

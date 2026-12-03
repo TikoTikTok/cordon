@@ -47,7 +47,7 @@ const P = {
   server: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', monitor: 'M3 5h18v11H3zM8 20h8M12 16v4',
   refresh: 'M20 11a8 8 0 00-14.500-4.500L4 8M4 4v4h4M4 13a8 8 0 0014.500 4.500L20 16M20 20v-4h-4',
   power: 'M12 3v9M6.500 6.500a8 8 0 1011 0', download: 'M12 4v11M7 11l5 5 5-5M5 20h14', upload: 'M12 16V5M7 9l5-5 5 5M5 20h14',
-  play: 'M7 5l12 7-12 7z', stop: 'M6 6h12v12H6z',
+  play: 'M7 5l12 7-12 7z', pulse: 'M3 12h4l3-8 4 16 3-8h4', rec: 'M12 7a5 5 0 100 10 5 5 0 000-10z', folder: 'M3 6h6l2 2h10v11H3z', pause: 'M8 5v14M16 5v14', stop: 'M6 6h12v12H6z',
 };
 const ic = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n]}"/></svg>`;
 
@@ -149,7 +149,7 @@ const notes = (list) => list.length ? `<div class="notes">${list.map((w) => `<di
 const liveBox = (key, tag = 'div', cls = '') => `<${tag} class="${cls}" data-live="${key}">${LIVE[key.split(':')[0]](key.split(':')[1])}</${tag}>`;
 
 /* ---------- shell ---------- */
-const NAV = [['overview', 'Overview', 'grid'], ['network', 'Network', 'plug'], ['dhcp', 'DHCP', 'dhcp'], ['dns', 'DNS', 'dns'],
+const NAV = [['overview', 'Overview', 'grid'], ['traffic', 'Traffic', 'pulse'], ['network', 'Network', 'plug'], ['dhcp', 'DHCP', 'dhcp'], ['dns', 'DNS', 'dns'],
   ['devices', 'Access control', 'devices'], ['firewall', 'Firewall', 'fire'], ['activity', 'Activity', 'list'], ['settings', 'Settings', 'gear']];
 
 function shell() {
@@ -572,4 +572,167 @@ document.addEventListener('change', async (e) => {
 window.addEventListener('hashchange', () => { S.page = location.hash.slice(1) || 'overview'; if (S.st) { renderPage(); window.scrollTo(0, 0); } });
 window.addEventListener('beforeunload', (e) => { if (S.dirty) e.preventDefault(); });
 
+/* ---------- traffic ---------- */
+S.tr = null; S.trPkts = []; S.trPause = false; S.trFilter = ''; S.trHoverX = null;
+const VIZ = { down: '#338ced', up: '#e76624', tcp: '#338ced', udp: '#e76624', icmp: '#00a888', other: '#d28e05' };
+const bps = (b) => { let v = Number(b || 0) * 8, i = 0; const u = ['b/s', 'kb/s', 'Mb/s', 'Gb/s']; while (v >= 1000 && i < 3) { v /= 1000; i++; } return (i ? v.toFixed(v < 10 ? 2 : 1) : Math.round(v)) + ' ' + u[i]; };
+const hostOf = (ip) => { const l = rt().dhcp.leases.find((x) => x.ip === ip); return (l && l.hostname) || ''; };
+const niceMax = (v) => { if (v <= 0) return 1000; const p = 10 ** Math.floor(Math.log10(v)), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; };
+const pct = (a, b) => (b ? (100 * a / b) : 0);
+
+function renderLiveOne(key) {
+  const el = document.querySelector(`[data-live="${key}"]`);
+  if (!el) return;
+  const html = LIVE[key]();
+  if (el._h !== html) { el._h = html; el.innerHTML = html; }
+}
+
+async function pollTraffic() {
+  if (S.stopped) return;
+  if (S.page === 'traffic' && S.st && cur()) {
+    try {
+      const r = await api('GET', `/api/networks/${S.netId}/traffic`);
+      const had = !!S.tr;
+      S.tr = r.running ? r.traffic : null;
+      if (!S.trPause) S.trPkts = S.tr ? S.tr.packets : [];
+      if (had !== !!S.tr) renderPage(); else refreshLive();
+    } catch (e) { /* state poll reports connection problems */ }
+  }
+  setTimeout(pollTraffic, 1000);
+}
+
+const barRows = (rows, color) => {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return rows.length ? `<div class="bars">${rows.map((r) => `<div class="bar-row ${r.act ? 'click' : ''}" ${r.act ? `data-act="tr-filter" data-v="${esc(r.filter)}"` : ''} title="${esc(r.title)}">
+    <div class="bl"><b>${esc(r.label)}</b>${r.sub ? `<span>${esc(r.sub)}</span>` : ''}</div>
+    <div class="bt"><i style="width:${Math.max(1.5, pct(r.value, max)).toFixed(1)}%;background:${color}"></i></div>
+    <div class="bv">${esc(r.text)}</div></div>`).join('')}</div>` : '<div class="empty">Nothing yet.</div>';
+};
+
+Object.assign(LIVE, {
+  trhead() {
+    const t = S.tr; if (!t) return '';
+    const src = { engine: ['ok', 'Packet engine'], sniffer: ['info', 'Driverless capture'], simulated: ['warn', 'Simulated traffic'], none: ['bad', 'No capture'] }[t.source] || ['off', t.source];
+    const c = t.capture;
+    return `<span class="pill ${src[0]}">${src[1]}</span>
+      ${c.active ? `<span class="pill bad"><i class="recdot"></i>Recording · ${num(c.pkts)} packets · ${bytes(c.bytes)}</span>` : ''}
+`;
+  },
+  // Kept apart from the counter above so the buttons are not rebuilt every second.
+  trbtns() {
+    const t = S.tr; if (!t) return '';
+    const c = t.capture;
+    return `${c.path && !c.active ? `<button class="btn sm ghost" data-act="tr-reveal" title="${esc(c.path)}">${ic('folder')}Show last recording</button>` : ''}
+      ${c.active ? `<button class="btn sm danger" data-act="tr-rec" data-on="0">${ic('stop')}Stop recording</button>` : `<button class="btn sm" data-act="tr-rec" data-on="1">${ic('rec')}Record to pcap</button>`}`;
+  },
+  trnote() { const t = S.tr; return t && (t.note || t.capture.note) ? notes([{ level: t.source === 'none' ? 'error' : 'info', msg: [t.note, t.capture.note].filter(Boolean).join(' ') }]) : ''; },
+  trkpi() {
+    const t = S.tr; if (!t) return '';
+    const last = t.series[t.series.length - 1] || { up: 0, down: 0, drop: 0, pkts: 0 };
+    const peak = t.series.reduce((a, x) => Math.max(a, x.down + x.up), 0);
+    return `<div class="card tile"><label><i class="key" style="background:${VIZ.down}"></i>Download</label><div class="v">${bps(last.down)}</div><div class="d">to clients · ${bytes(t.total.down)} total</div></div>
+      <div class="card tile"><label><i class="key" style="background:${VIZ.up}"></i>Upload</label><div class="v">${bps(last.up)}</div><div class="d">from clients · ${bytes(t.total.up)} total</div></div>
+      <div class="card tile"><label>Connections</label><div class="v">${num(t.flowCount)}</div><div class="d">${t.clients.filter((c) => c.flows).length} active clients · peak ${bps(peak)}</div></div>
+      <div class="card tile"><label>Dropped</label><div class="v">${num(last.drop)}<span class="unit"> /s</span></div><div class="d">${num(t.total.drop)} packets dropped · ${num(t.total.pkts)} seen</div></div>`;
+  },
+  trchart() {
+    const t = S.tr; if (!t) return '';
+    const host = document.querySelector('[data-live="trchart"]');
+    const W = Math.max(420, ((host && host.clientWidth) || 928) - 28), H = 250, L = 66, R = 16, TP = 12, B = 26, span = 300;
+    const s = t.series, now = s.length ? s[s.length - 1].t : 0;
+    const max = niceMax(Math.max(1, ...s.map((p) => Math.max(p.up, p.down) * 8)));
+    const x = (tt) => L + (W - L - R) * (1 - (now - tt) / span), y = (v) => TP + (H - TP - B) * (1 - (v * 8) / max);
+    const path = (k) => s.map((p, i) => (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p[k]).toFixed(1)).join('');
+    const grid = [0, 0.25, 0.5, 0.75, 1].map((g) => { const yy = TP + (H - TP - B) * (1 - g); return `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" class="g"/><text x="${L - 8}" y="${yy + 4}" text-anchor="end">${bps(max * g / 8)}</text>`; }).join('');
+    const ticks = [0, 1, 2, 3, 4, 5].map((m) => `<text x="${x(now - m * 60)}" y="${H - 6}" text-anchor="${m === 0 ? 'end' : m === 5 ? 'start' : 'middle'}">${m ? '-' + m + ' min' : 'now'}</text>`).join('');
+    let hover = '', tip = '';
+    if (S.trHoverX != null && s.length) {
+      const want = now - span * (1 - (S.trHoverX - L) / (W - L - R));
+      const p = s.reduce((a, c) => (Math.abs(c.t - want) < Math.abs(a.t - want) ? c : a), s[0]), hx = x(p.t);
+      hover = `<line x1="${hx}" x2="${hx}" y1="${TP}" y2="${H - B}" class="cross"/><circle cx="${hx}" cy="${y(p.down)}" r="4.5" fill="${VIZ.down}" class="pt"/><circle cx="${hx}" cy="${y(p.up)}" r="4.5" fill="${VIZ.up}" class="pt"/>`;
+      tip = `<div class="tip" style="${hx > W / 2 ? `right:${W - hx + 12}px` : `left:${hx + 12}px`};top:${TP + 6}px"><div class="tt">${clock(p.t * 1000)}</div>
+        <div><i class="lk" style="background:${VIZ.down}"></i><b>${bps(p.down)}</b><span>download</span></div><div><i class="lk" style="background:${VIZ.up}"></i><b>${bps(p.up)}</b><span>upload</span></div>
+        <div><i class="lk" style="background:transparent"></i><b>${num(p.pkts)}</b><span>packets${p.drop ? ' · ' + num(p.drop) + ' dropped' : ''}</span></div></div>`;
+    }
+    const area = s.length > 1 ? `<path d="${path('down')}L${x(now).toFixed(1)} ${H - B}L${x(s[0].t).toFixed(1)} ${H - B}Z" fill="${VIZ.down}" opacity=".12"/>` : '';
+    return `<div class="chart" data-chart><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Throughput over the last five minutes">${grid}${ticks}${area}
+      <path d="${path('down')}" fill="none" stroke="${VIZ.down}" stroke-width="2" stroke-linejoin="round"/><path d="${path('up')}" fill="none" stroke="${VIZ.up}" stroke-width="2" stroke-linejoin="round"/>${hover}</svg>${tip}</div>`;
+  },
+  trclients() {
+    const t = S.tr; if (!t) return '';
+    return barRows(t.clients.slice(0, 8).map((c) => { const h = hostOf(c.ip); return { label: h || c.ip, sub: h ? c.ip : '', value: c.up + c.down, text: bytes(c.up + c.down), filter: c.ip, act: true,
+      title: `${c.ip}: ${bytes(c.down)} down, ${bytes(c.up)} up, now ${bps(c.rateDown)} down / ${bps(c.rateUp)} up, ${c.flows} connections, ${num(c.dropped)} dropped` }; }), VIZ.down);
+  },
+  trmix() {
+    const t = S.tr; if (!t) return '';
+    const total = t.protos.reduce((a, p) => a + p.bytes, 0);
+    if (!total) return '<div class="empty">Nothing yet.</div>';
+    const order = ['tcp', 'udp', 'icmp', 'other'].map((k) => t.protos.find((p) => p.key === k)).filter(Boolean);
+    return `<div class="stack">${order.map((p) => `<i style="flex:${Math.max(p.bytes / total, 0.006)};background:${VIZ[p.key]}" title="${p.key.toUpperCase()}: ${bytes(p.bytes)} (${pct(p.bytes, total).toFixed(1)}%)"></i>`).join('')}</div>
+      <div class="legend">${order.map((p) => `<span><i style="background:${VIZ[p.key]}"></i>${p.key.toUpperCase()} <b>${pct(p.bytes, total).toFixed(1)}%</b> <em>${bytes(p.bytes)}</em></span>`).join('')}</div>
+      <h5>Top services</h5>${barRows(t.services.slice(0, 6).map((v) => ({ label: v.key, value: v.bytes, text: bytes(v.bytes), title: `${v.key}: ${bytes(v.bytes)} in ${num(v.pkts)} packets`, filter: v.key, act: true })), VIZ.down)}`;
+  },
+  trremotes() {
+    const t = S.tr; if (!t) return '';
+    return barRows(t.remotes.map((r) => ({ label: r.name || r.key, sub: r.name ? r.key : '', value: r.bytes, text: bytes(r.bytes), filter: r.key, act: true, title: `${r.name || r.key}: ${bytes(r.bytes)} in ${num(r.pkts)} packets` })), VIZ.down);
+  },
+  trflows() {
+    const t = S.tr; if (!t) return '';
+    const q = S.trFilter.trim().toLowerCase();
+    const rows = t.flows.filter((f) => !q || [f.client, f.remote, f.name, f.service, f.proto, String(f.rport), hostOf(f.client)].some((v) => (v || '').toLowerCase().includes(q))).slice(0, 80);
+    if (!rows.length) return `<div class="empty">${q ? 'No connection matches the filter.' : 'No connections right now.'}</div>`;
+    const nowS = Date.now() / 1000;
+    return `<div class="scroll tall"><table><thead><tr><th>Client</th><th>Destination</th><th>Service</th><th>State</th><th class="num">Down</th><th class="num">Up</th><th class="num">Total</th><th class="num">Age</th></tr></thead><tbody>${rows.map((f) => {
+      const blocked = f.dropped && !(f.up + f.down), closed = /[FR]/.test(f.flags), idle = nowS - f.last > 5;
+      const st = blocked ? '<span class="tag drop">dropped</span>' : closed ? '<span class="tag">closed</span>' : idle ? '<span class="tag">idle</span>' : '<span class="tag allow">active</span>';
+      const h = hostOf(f.client), age = Math.max(0, Math.round(nowS - f.first));
+      return `<tr><td class="mono">${esc(h || f.client)}${h ? `<div class="faint">${esc(f.client)}</div>` : ''}</td>
+        <td class="mono">${esc(f.name || f.remote)}<span class="faint">:${f.rport}</span>${f.name ? `<div class="faint">${esc(f.remote)}</div>` : ''}</td>
+        <td><span class="tag">${esc(f.service)}</span></td><td>${st}${f.dropped && !blocked ? ` <span class="faint">${num(f.dropped)} dropped</span>` : ''}</td>
+        <td class="num">${bps(f.rateDown)}</td><td class="num">${bps(f.rateUp)}</td><td class="num">${bytes(f.up + f.down)}</td><td class="num">${age < 60 ? age + 's' : Math.floor(age / 60) + 'm ' + (age % 60) + 's'}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+  },
+  trpkts() {
+    const p = S.trPkts.slice(-120).reverse();
+    if (!p.length) return '<div class="empty">No packets yet.</div>';
+    return `<div class="scroll tall pk">${p.map((k) => { const d = new Date(k.t);
+      return `<div class="${k.allowed ? '' : 'dropped'}"><time>${d.toLocaleTimeString('en-GB')}.${String(d.getMilliseconds()).padStart(3, '0')}</time><span class="dir ${k.dir}">${k.dir === 'up' ? '▲' : '▼'}</span><span class="pr">${esc(k.proto)}</span>
+        <span class="ad">${esc(k.src)}${k.sport ? ':' + k.sport : ''} → ${esc(k.dst)}${k.dport ? ':' + k.dport : ''}</span><span class="fl">${esc(k.flags)}</span><span class="ln">${k.len} B</span><span class="vd">${k.allowed ? '' : 'DROP'}</span></div>`; }).join('')}</div>`;
+  },
+});
+
+PAGES.traffic = () => {
+  const intro = head('Traffic', 'Live view of what this network is doing: throughput, who is talking to what, every connection and the packets themselves.');
+  if (!S.tr) return `${intro}<section class="card"><div class="empty">${rt().status === 'stopped' ? 'Start the network to see its traffic.' : 'Waiting for the first measurements…'}</div></section>`;
+  return `${intro}<div class="row"><div class="row" data-live="trhead">${LIVE.trhead()}</div><span class="grow"></span><div class="row" data-live="trbtns">${LIVE.trbtns()}</div></div>${liveBox('trnote')}
+    ${liveBox('trkpi', 'div', 'grid cols-4')}
+    <section class="card"><header><h3>Throughput</h3><p>last 5 minutes, one point per second</p><span class="grow"></span>
+      <div class="legend inline"><span><i class="ln" style="background:${VIZ.down}"></i>Download (to clients)</span><span><i class="ln" style="background:${VIZ.up}"></i>Upload (from clients)</span></div></header>
+      <div class="body" data-live="trchart" style="padding:12px 14px 8px">${LIVE.trchart()}</div></section>
+    <div class="grid cols-3">${card('Top clients', liveBox('trclients'), { sub: 'by data' })}${card('Protocols', liveBox('trmix'))}${card('Top destinations', liveBox('trremotes'), { sub: 'by data' })}</div>
+    ${card('Connections', liveBox('trflows'), { tight: true, tools: `<input type="text" class="mono" id="tr-filter" style="width:260px" placeholder="filter: address, name, service, port" value="${esc(S.trFilter)}" spellcheck="false">${S.trFilter ? '<button class="btn sm ghost" data-act="tr-filter" data-v="">Clear</button>' : ''}` })}
+    ${card('Packets', liveBox('trpkts'), { tight: true, sub: 'most recent first', tools: `<button class="btn sm" data-act="tr-pause">${S.trPause ? ic('play') + 'Resume' : ic('pause') + 'Pause'}</button>` })}`;
+};
+
+Object.assign(ACT, {
+  'tr-filter'(ds) { S.trFilter = ds.v || ''; renderPage(); },
+  'tr-pause'() { S.trPause = !S.trPause; renderPage(); },
+  async 'tr-rec'(ds) {
+    const r = await api('POST', `/api/networks/${S.netId}/capture`, { on: ds.on === '1' });
+    toast(ds.on === '1' ? 'Recording to ' + r.path : 'Recording saved: ' + r.path, 'ok');
+  },
+  'tr-reveal': () => api('POST', `/api/networks/${S.netId}/capture/reveal`),
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'tr-filter') { S.trFilter = e.target.value; renderLiveOne('trflows'); } });
+let hoverRaf = 0;
+document.addEventListener('pointermove', (e) => {
+  const c = e.target.closest && e.target.closest('[data-chart]');
+  const hx = c ? e.clientX - c.getBoundingClientRect().left : null;
+  if (hx === S.trHoverX) return;
+  S.trHoverX = hx;
+  if (!hoverRaf) hoverRaf = requestAnimationFrame(() => { hoverRaf = 0; renderLiveOne('trchart'); });
+});
+window.addEventListener('resize', () => { if (S.page === 'traffic') renderLiveOne('trchart'); });
+
 poll();
+pollTraffic();

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"cordon/internal/fw"
 	"cordon/internal/model"
 	"cordon/internal/sysnet"
+	"cordon/internal/traffic"
 )
 
 const Version = "0.1.0"
@@ -52,6 +54,12 @@ type runtime struct {
 	engine    *fw.Engine
 	engineKey string
 	fwErr     string
+
+	traffic    *traffic.Recorder
+	trafficRef atomic.Pointer[traffic.Recorder] // read by DNS without m.mu
+	trafficKey string
+	sniffer    *traffic.Sniffer
+	simStop    chan struct{}
 }
 
 type Manager struct {
@@ -175,6 +183,152 @@ func (m *Manager) stopServices(rt *runtime) {
 	if e != nil {
 		e.Stop()
 	}
+	m.stopTraffic(rt)
+}
+
+func (m *Manager) stopTraffic(rt *runtime) {
+	m.mu.Lock()
+	rec, sn, sim := rt.traffic, rt.sniffer, rt.simStop
+	rt.traffic, rt.sniffer, rt.simStop, rt.trafficKey = nil, nil, nil, ""
+	rt.trafficRef.Store(nil)
+	m.mu.Unlock()
+	if sn != nil {
+		sn.Stop()
+	}
+	if sim != nil {
+		close(sim)
+	}
+	if rec != nil {
+		rec.Stop()
+	}
+}
+
+// applyTraffic makes sure the network has a recorder and that exactly one
+// packet source feeds it: the packet engine when it runs, otherwise a
+// driverless capture (or made-up traffic in dry-run mode).
+func (m *Manager) applyTraffic(rt *runtime, n *model.Network, enforcing bool) {
+	host := n.HostAddr()
+	key := n.Subnet().String() + "|" + n.HostIP
+	if rt.traffic == nil || rt.trafficKey != key {
+		m.stopTraffic(rt)
+		rec := traffic.New(n.Subnet(), host)
+		rec.Start()
+		m.set(func() { rt.traffic, rt.trafficKey = rec, key })
+		rt.trafficRef.Store(rec)
+	}
+	rec := rt.traffic
+	stopSniffer := func() {
+		m.mu.Lock()
+		sn := rt.sniffer
+		rt.sniffer = nil
+		m.mu.Unlock()
+		if sn != nil {
+			sn.Stop()
+		}
+	}
+	switch {
+	case enforcing && rt.engine != nil:
+		stopSniffer()
+		rt.engine.SetTap(rec.Observe)
+		rec.SetSource("engine", "")
+	case m.DryRun:
+		if rt.simStop == nil {
+			ch := make(chan struct{})
+			m.set(func() { rt.simStop = ch })
+			go traffic.Simulate(rec, func() []netip.Addr {
+				var out []netip.Addr
+				if d := rt.dhcpRef.Load(); d != nil {
+					for _, l := range d.Leases() {
+						if ip, err := netip.ParseAddr(l.IP); err == nil {
+							out = append(out, ip)
+						}
+					}
+				}
+				return out
+			}, ch)
+		}
+		rec.SetSource("simulated", "Dry-run mode: this traffic is made up so the page can be explored. It is not real.")
+	case rt.sniffer == nil:
+		sn, err := traffic.StartSniffer(host, func(raw []byte) { rec.Observe(raw, true) })
+		if err != nil {
+			rec.SetSource("none", "Traffic capture could not start: "+err.Error())
+			m.Log("warn", "traffic", n.Name, "capture could not start: "+err.Error())
+			return
+		}
+		m.set(func() { rt.sniffer = sn })
+		rec.SetSource("sniffer", "Driverless capture: shows what this adapter sees, without firewall verdicts. Windows Firewall can hide some inbound packets; install the packet engine for the complete picture.")
+		m.Log("ok", "traffic", n.Name, "driverless capture started on "+host.String())
+	}
+}
+
+// Traffic returns the live traffic snapshot of a network.
+func (m *Manager) Traffic(id string) (traffic.Snapshot, bool) {
+	m.mu.Lock()
+	var rec *traffic.Recorder
+	if rt := m.rts[id]; rt != nil {
+		rec = rt.traffic
+	}
+	m.mu.Unlock()
+	if rec == nil {
+		return traffic.Snapshot{}, false
+	}
+	return rec.Snapshot(), true
+}
+
+// Capture starts or stops pcap recording and returns the file path.
+func (m *Manager) Capture(id string, on bool) (string, error) {
+	m.mu.Lock()
+	var rec *traffic.Recorder
+	name := "network"
+	if rt := m.rts[id]; rt != nil {
+		rec = rt.traffic
+	}
+	if n := m.find(id); n != nil {
+		name = n.Name
+	}
+	m.mu.Unlock()
+	if rec == nil {
+		return "", errors.New("the network is not running")
+	}
+	if !on {
+		path, err := rec.CaptureStop()
+		if err == nil {
+			m.Log("info", "traffic", name, "recording saved to "+path)
+		}
+		return path, err
+	}
+	dir := filepath.Join(m.dataDir, "captures")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	safe := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' {
+			return r
+		}
+		return '-'
+	}, name)
+	path := filepath.Join(dir, safe+"-"+time.Now().Format("20060102-150405")+".pcap")
+	if err := rec.CaptureStart(path); err != nil {
+		return "", err
+	}
+	m.Log("info", "traffic", name, "recording packets to "+path)
+	return path, nil
+}
+
+// RevealCapture shows the latest recording in File Explorer.
+func (m *Manager) RevealCapture(id string) error {
+	m.mu.Lock()
+	var rec *traffic.Recorder
+	if rt := m.rts[id]; rt != nil {
+		rec = rt.traffic
+	}
+	m.mu.Unlock()
+	target := filepath.Join(m.dataDir, "captures")
+	if rec != nil && rec.CapturePath() != "" {
+		return exec.Command("explorer.exe", "/select,"+rec.CapturePath()).Start()
+	}
+	_ = os.MkdirAll(target, 0o755)
+	return exec.Command("explorer.exe", target).Start()
 }
 
 // stop must be called with opMu held.
@@ -411,6 +565,8 @@ func (m *Manager) Apply(id string) {
 	m.applyDHCP(rt, n, uplink, bind, dhcpPort)
 	// 5. DNS
 	m.applyDNS(rt, n, uplink, bind, dnsPort)
+	// 6. Traffic monitor
+	m.applyTraffic(rt, n, enforcing)
 
 	m.mu.Lock()
 	rt.status = "running"
@@ -525,6 +681,11 @@ func (m *Manager) applyDNS(rt *runtime, n *model.Network, uplink bool, bind neti
 	cfg := dns.Config{Upstreams: n.DNS.Upstreams, Blocklist: n.DNS.Blocklist,
 		Forward: n.DNS.Forward == "always" || (n.DNS.Forward == "uplink" && uplink)}
 	cfg.Sinkhole, _ = netip.ParseAddr(n.DNS.Sinkhole)
+	cfg.OnAnswer = func(name string, ip netip.Addr) {
+		if rec := rt.trafficRef.Load(); rec != nil {
+			rec.Name(ip, name)
+		}
+	}
 	cfg.Resolve = func(name string) (netip.Addr, bool) {
 		if ip, ok := static[name]; ok {
 			return ip, true

@@ -256,3 +256,53 @@ tr.off td { opacity: .5; } tr.off td.keep { opacity: 1; }
 @keyframes pop { from { transform: translateY(-8px); opacity: 0; } }
 code { font-family: var(--mono); font-size: 12.5px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; }
 pre { margin: 0; font-family: var(--mono); font-size: 12.5px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow: auto; }
+
+/* ---------- traffic ---------- */
+.tile label .key { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 7px; vertical-align: middle; }
+.tile .v .unit { font-size: 13px; font-weight: 500; color: var(--muted); }
+.chart { position: relative; cursor: crosshair; overflow: hidden; }
+.page > * { min-width: 0; }
+.chart svg { display: block; }
+.chart svg text { fill: var(--faint); font-size: 11px; font-family: var(--mono); }
+.chart svg .g { stroke: var(--line); stroke-width: 1; }
+.chart svg .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.chart svg .pt { stroke: var(--panel); stroke-width: 2; }
+.tip { position: absolute; pointer-events: none; background: #1b2530; border: 1px solid #3a4a5d; border-radius: 9px; padding: 8px 11px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); font-size: 12.5px; white-space: nowrap; display: grid; gap: 3px; }
+.tip .tt { color: var(--muted); font-family: var(--mono); font-size: 11.5px; margin-bottom: 2px; }
+.tip > div:not(.tt) { display: flex; align-items: center; gap: 8px; }
+.tip b { font-family: var(--mono); min-width: 78px; }
+.tip span { color: var(--muted); }
+.tip .lk { width: 12px; height: 2px; border-radius: 1px; flex: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+.legend.inline { margin-top: 0; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.legend i.ln { height: 2px; width: 14px; border-radius: 1px; }
+.legend b { color: var(--text); font-family: var(--mono); font-weight: 600; }
+.legend em { font-style: normal; color: var(--faint); font-family: var(--mono); font-size: 12px; }
+.stack { display: flex; gap: 2px; height: 14px; }
+.stack i { border-radius: 4px; min-width: 3px; }
+.card h5 { margin: 18px 0 8px; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.bars { display: grid; gap: 7px; }
+.bar-row { display: grid; grid-template-columns: minmax(0, 42%) 1fr auto; gap: 10px; align-items: center; padding: 2px 4px; margin: 0 -4px; border-radius: 6px; }
+.bar-row.click { cursor: pointer; }
+.bar-row.click:hover { background: rgba(255, 255, 255, .04); }
+.bar-row:hover .bt i { filter: brightness(1.2); }
+.bar-row .bl { min-width: 0; line-height: 1.25; }
+.bar-row .bl b { display: block; font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-row .bl span { display: block; color: var(--faint); font-size: 11.5px; font-family: var(--mono); }
+.bar-row .bt { height: 8px; }
+.bar-row .bt i { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.bar-row .bv { font-family: var(--mono); font-size: 12.5px; color: var(--muted); min-width: 64px; text-align: right; }
+.scroll.tall { max-height: 420px; }
+.pk { font-family: var(--mono); font-size: 12px; }
+.pk > div { display: grid; grid-template-columns: 96px 16px 44px minmax(0, 1fr) 50px 70px 44px; gap: 10px; padding: 3px 18px; border-bottom: 1px solid rgba(34, 45, 58, .6); white-space: nowrap; }
+.pk time { color: var(--faint); }
+.pk .dir.down { color: #338ced; } .pk .dir.up { color: #e76624; }
+.pk .pr, .pk .fl { color: var(--muted); }
+.pk .ad { overflow: hidden; text-overflow: ellipsis; }
+.pk .ln { text-align: right; color: var(--muted); }
+.pk .dropped { background: var(--bad-bg); } .pk .vd { color: var(--bad); font-weight: 700; }
+.recdot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+td .faint { font-size: 11.5px; }

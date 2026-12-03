@@ -93,6 +93,23 @@ func (s *Server) Handler() http.Handler {
 		s.m.DeleteLease(r.PathValue("id"), body.MAC)
 		done(w, nil)
 	})
+	api.HandleFunc("GET /api/networks/{id}/traffic", func(w http.ResponseWriter, r *http.Request) {
+		snap, ok := s.m.Traffic(r.PathValue("id"))
+		writeJSON(w, http.StatusOK, map[string]any{"running": ok, "traffic": snap})
+	})
+	api.HandleFunc("POST /api/networks/{id}/capture", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ On bool }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		path, err := s.m.Capture(r.PathValue("id"), body.On)
+		if err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"path": path})
+	})
+	api.HandleFunc("POST /api/networks/{id}/capture/reveal", func(w http.ResponseWriter, r *http.Request) {
+		done(w, s.m.RevealCapture(r.PathValue("id")))
+	})
 	api.HandleFunc("POST /api/adapters/refresh", func(w http.ResponseWriter, r *http.Request) {
 		s.m.RefreshProbe()
 		done(w, nil)

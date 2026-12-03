@@ -21,6 +21,7 @@ One executable, no installer. It runs as a normal desktop app in its own window
 | **Access control** | Known-devices-only admission, per-device reserved address, per-device block (no lease, all traffic dropped), and "require a lease" to drop clients that set their own static address. |
 | **Firewall** | Ordered first-match rules over three chains (`input` clients → this PC, `forward` clients → outside, `output` this PC → clients), per-chain default policy, connection tracking, per-rule hit counters, live log of dropped packets. |
 | **Uplink ("Network out")** | Off by default. When on, Windows NAT (WinNAT) carries traffic out, and only what the `forward` chain allows gets through. A default rule keeps clients out of private LAN ranges even then. |
+| **Traffic** | Live throughput chart (download / upload, last 5 minutes), top clients, protocol and service mix, top destinations with names learned from DNS, the connection table, a packet feed with allowed / dropped verdicts, and one-click recording to a `.pcap` file that opens in Wireshark. |
 | **Multiple networks** | Each with its own adapter, services and rules. |
 | **Config** | JSON export / import. Everything lives in `%ProgramData%\Cordon`. |
 
@@ -89,6 +90,23 @@ lease requirement → rules top to bottom → chain default.
   next start. Close the window or use Quit.
 - Non-first IP fragments carry no ports and fall through to the chain default.
 
+## Traffic monitoring
+
+The Traffic page reads packets from one of three sources, shown as a pill at
+the top of the page:
+
+- **Packet engine** – when WinDivert is enforcing, every intercepted packet is
+  counted together with its verdict, so dropped traffic is visible too.
+- **Driverless capture** – without WinDivert, a raw socket on the adapter
+  address (promiscuous receive, needs administrator) observes traffic. It
+  cannot see verdicts, and Windows does not deliver every packet type to raw
+  sockets, so treat its numbers as a close estimate.
+- **Simulated** – in `-dry-run`, made-up traffic so the page can be explored.
+
+Recordings are written to `%ProgramData%\Cordon\captures` as raw-IP pcap
+files and stop on their own at 512 MB. Everything is kept in memory for the
+last five minutes only; nothing but a recording you start is written to disk.
+
 ## Verification status
 
 Verified here by automated tests and a dry-run session: DHCP protocol handling
@@ -98,9 +116,13 @@ connection-tracking logic, configuration validation, the generated PowerShell
 (syntax and every cmdlet/parameter name checked against the installed modules),
 adapter discovery, the HTTP API and the interface.
 
+The traffic recorder, pcap writer and the Traffic page were verified with unit
+tests and simulated traffic in dry-run.
+
 **Not yet exercised on a live elevated system:** applying the adapter/NAT/Windows
-Firewall script, DHCP over a real broadcast segment, and the WinDivert binding
-(packet interception). Test with a throwaway VM before relying on it, in
+Firewall script, DHCP over a real broadcast segment, the WinDivert binding
+(packet interception) and both live traffic sources (engine tap, raw-socket
+capture). Test with a throwaway VM before relying on it, in
 particular that forwarded traffic is filtered while the uplink is open.
 
 ## Layout

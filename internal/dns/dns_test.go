@@ -86,3 +86,16 @@ func TestSinkholeAndForward(t *testing.T) {
 		t.Fatal("blocklist must win over forwarding")
 	}
 }
+
+func TestAnswersA(t *testing.T) {
+	q := query("example.com", 1)
+	_, _, end, _ := parseQuestion(q)
+	r := answer(q, end, 0, netip.MustParseAddr("9.9.9.9"), netip.MustParseAddr("1.2.3.4"))
+	got := answersA(r)
+	if len(got) != 2 || got[0].String() != "9.9.9.9" || got[1].String() != "1.2.3.4" {
+		t.Fatalf("answersA: %v", got)
+	}
+	if answersA([]byte{1, 2, 3}) != nil || len(answersA(r[:len(r)-3])) != 1 {
+		t.Fatal("truncated messages must be handled")
+	}
+}

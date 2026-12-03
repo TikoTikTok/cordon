@@ -116,7 +116,12 @@ type Engine struct {
 	stop    atomic.Bool
 	errs    atomic.Uint64
 	local   atomic.Pointer[map[netip.Addr]bool]
+	tap     atomic.Pointer[func(raw []byte, allowed bool)]
 }
+
+// SetTap registers an observer that sees every intercepted packet together
+// with its verdict. The slice is only valid during the call.
+func (e *Engine) SetTap(f func(raw []byte, allowed bool)) { e.tap.Store(&f) }
 
 func subnetExpr(p netip.Prefix) string {
 	lo, hi := p.Masked().Addr(), model.LastAddr(p)
@@ -215,7 +220,11 @@ func (e *Engine) loop(h syscall.Handle, layer int) {
 		if layer == layerNetwork {
 			chain = e.classify(p, binary.LittleEndian.Uint32(addr[8:12])&outboundBit != 0)
 		}
-		if e.Filter.Decide(chain, p, time.Now()).Allow {
+		allow := e.Filter.Decide(chain, p, time.Now()).Allow
+		if t := e.tap.Load(); t != nil {
+			(*t)(buf[:n], allow)
+		}
+		if allow {
 			pSend.Call(uintptr(h), uintptr(unsafe.Pointer(&buf[0])), uintptr(n), 0, uintptr(unsafe.Pointer(&addr[0])))
 		}
 	}
