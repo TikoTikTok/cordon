@@ -279,3 +279,16 @@ func RelaunchElevated(exe string, args []string) error {
 	}
 	return nil
 }
+
+// CaptureRule adds (or removes) the Windows Firewall rule that lets this
+// program receive inbound packets for traffic capture. Without it Windows
+// Firewall hides most incoming packets from a driverless capture.
+func (s *Sys) CaptureRule(on bool, exe string) error {
+	script := "Get-NetFirewallRule -Group 'Cordon:capture' -ErrorAction SilentlyContinue | Remove-NetFirewallRule\n"
+	if on {
+		script += fmt.Sprintf("New-NetFirewallRule -DisplayName 'Cordon traffic capture' -Group 'Cordon:capture' "+
+			"-Description 'Lets Cordon see incoming packets on the Traffic page. Removed when Cordon exits.' "+
+			"-Direction Inbound -Action Allow -Program %s -Profile Any | Out-Null\n", q(exe))
+	}
+	return s.exec("traffic capture firewall rule", script)
+}

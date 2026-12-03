@@ -109,6 +109,12 @@ read-only: nothing on it is changed or filtered, and destination names are
 learned from the DNS answers seen on the wire. When the network is stopped or
 its adapter has no link, the page starts on the PC's main connected adapter.
 
+Windows Firewall hides most incoming packets from a driverless capture, so the
+first time one starts Cordon adds an inbound allow rule for its own program
+("Cordon traffic capture", group `Cordon:capture`) and removes it on exit. If
+Cordon is killed instead of closed the rule stays until the next run; remove it
+by hand with `Get-NetFirewallRule -Group 'Cordon:capture' | Remove-NetFirewallRule`.
+
 Recordings are written to `%ProgramData%\Cordon\captures` as raw-IP pcap
 files and stop on their own at 512 MB. Everything is kept in memory for the
 last five minutes only; nothing but a recording you start is written to disk.

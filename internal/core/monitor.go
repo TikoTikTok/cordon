@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"net/netip"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,28 @@ type monitor struct {
 	sim  chan struct{}
 	addr netip.Prefix
 	last time.Time
+}
+
+var capRule sync.Once
+
+// captureRule makes sure, once per run, that Windows Firewall lets this
+// program see inbound packets. It is removed again in Shutdown.
+func (m *Manager) captureRule() {
+	capRule.Do(func() {
+		if m.DryRun {
+			return
+		}
+		exe, err := os.Executable()
+		if err == nil {
+			err = m.sys.CaptureRule(true, exe)
+		}
+		if err != nil {
+			m.Log("warn", "traffic", "", "could not add the capture firewall rule, incoming packets may be missing: "+err.Error())
+			return
+		}
+		m.capRuleOn.Store(true)
+		m.Log("info", "traffic", "", "added Windows Firewall rule \"Cordon traffic capture\" so incoming packets are visible")
+	})
 }
 
 var monMu sync.Mutex
@@ -82,7 +105,7 @@ func (m *Manager) watch(name string) (*traffic.Recorder, error) {
 		mo.sim = make(chan struct{})
 		go traffic.Simulate(rec, func() []netip.Addr { return nil }, mo.sim)
 		rec.SetSource("simulated", "Dry-run mode: this traffic is made up so the page can be explored. It is not real.")
-	} else if sn, err := traffic.StartSniffer(addr.Addr(), func(raw []byte) { rec.LearnDNS(raw); rec.Observe(raw, true) }); err != nil {
+	} else if sn, err := m.sniff(addr.Addr(), func(raw []byte) { rec.LearnDNS(raw); rec.Observe(raw, true) }); err != nil {
 		rec.SetSource("none", "Traffic capture could not start: "+err.Error())
 		m.Log("warn", "traffic", "", "capture on "+name+" could not start: "+err.Error())
 	} else {
@@ -114,4 +137,9 @@ func stopMonitors() {
 		mo.stop()
 		delete(monitors, name)
 	}
+}
+
+func (m *Manager) sniff(bind netip.Addr, observe func(raw []byte)) (*traffic.Sniffer, error) {
+	m.captureRule()
+	return traffic.StartSniffer(bind, observe)
 }

@@ -77,6 +77,8 @@ type Manager struct {
 	probeErr string
 	engine   string // "" when available, else the reason it is not
 
+	capRuleOn atomic.Bool
+
 	DryRun   bool
 	Elevated bool
 }
@@ -282,7 +284,7 @@ func (m *Manager) applyTraffic(rt *runtime, n *model.Network, enforcing bool) {
 		}
 		rec.SetSource("simulated", "Dry-run mode: this traffic is made up so the page can be explored. It is not real.")
 	case rt.sniffer == nil:
-		sn, err := traffic.StartSniffer(host, func(raw []byte) { rec.Observe(raw, true) })
+		sn, err := m.sniff(host, func(raw []byte) { rec.Observe(raw, true) })
 		if err != nil {
 			rec.SetSource("none", "Traffic capture could not start: "+err.Error())
 			m.Log("warn", "traffic", n.Name, "capture could not start: "+err.Error())
@@ -941,6 +943,11 @@ func (m *Manager) Import(c *model.Config) error {
 // Shutdown stops every network and closes every uplink.
 func (m *Manager) Shutdown() {
 	stopMonitors()
+	if m.capRuleOn.Swap(false) {
+		if exe, err := os.Executable(); err == nil {
+			_ = m.sys.CaptureRule(false, exe)
+		}
+	}
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 	m.mu.Lock()
