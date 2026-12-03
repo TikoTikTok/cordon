@@ -164,6 +164,7 @@ func (m *Manager) Startup() {
 			time.Sleep(8 * time.Second)
 			m.RefreshProbe()
 			m.recover()
+			reapMonitors()
 		}
 	}()
 }
@@ -294,33 +295,38 @@ func (m *Manager) applyTraffic(rt *runtime, n *model.Network, enforcing bool) {
 }
 
 // Traffic returns the live traffic snapshot of a network.
-func (m *Manager) Traffic(id string) (traffic.Snapshot, bool) {
-	m.mu.Lock()
-	var rec *traffic.Recorder
-	if rt := m.rts[id]; rt != nil {
-		rec = rt.traffic
+// recFor picks the recorder of a Cordon network, or of a watched adapter
+// when adapter is not empty.
+func (m *Manager) recFor(id, adapter string) (*traffic.Recorder, string, error) {
+	if adapter != "" {
+		rec, err := m.watch(adapter)
+		return rec, adapter, err
 	}
-	m.mu.Unlock()
-	if rec == nil {
-		return traffic.Snapshot{}, false
-	}
-	return rec.Snapshot(), true
-}
-
-// Capture starts or stops pcap recording and returns the file path.
-func (m *Manager) Capture(id string, on bool) (string, error) {
 	m.mu.Lock()
-	var rec *traffic.Recorder
+	defer m.mu.Unlock()
 	name := "network"
-	if rt := m.rts[id]; rt != nil {
-		rec = rt.traffic
-	}
 	if n := m.find(id); n != nil {
 		name = n.Name
 	}
-	m.mu.Unlock()
-	if rec == nil {
-		return "", errors.New("the network is not running")
+	if rt := m.rts[id]; rt != nil && rt.traffic != nil {
+		return rt.traffic, name, nil
+	}
+	return nil, name, errors.New("the network is not running")
+}
+
+func (m *Manager) Traffic(id, adapter string) (traffic.Snapshot, error) {
+	rec, _, err := m.recFor(id, adapter)
+	if err != nil {
+		return traffic.Snapshot{}, err
+	}
+	return rec.Snapshot(), nil
+}
+
+// Capture starts or stops pcap recording and returns the file path.
+func (m *Manager) Capture(id, adapter string, on bool) (string, error) {
+	rec, name, err := m.recFor(id, adapter)
+	if err != nil {
+		return "", err
 	}
 	if !on {
 		path, err := rec.CaptureStop()
@@ -348,13 +354,8 @@ func (m *Manager) Capture(id string, on bool) (string, error) {
 }
 
 // RevealCapture shows the latest recording in File Explorer.
-func (m *Manager) RevealCapture(id string) error {
-	m.mu.Lock()
-	var rec *traffic.Recorder
-	if rt := m.rts[id]; rt != nil {
-		rec = rt.traffic
-	}
-	m.mu.Unlock()
+func (m *Manager) RevealCapture(id, adapter string) error {
+	rec, _, _ := m.recFor(id, adapter)
 	target := filepath.Join(m.dataDir, "captures")
 	if rec != nil && rec.CapturePath() != "" {
 		return exec.Command("explorer.exe", "/select,"+rec.CapturePath()).Start()
@@ -939,6 +940,7 @@ func (m *Manager) Import(c *model.Config) error {
 
 // Shutdown stops every network and closes every uplink.
 func (m *Manager) Shutdown() {
+	stopMonitors()
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 	m.mu.Lock()

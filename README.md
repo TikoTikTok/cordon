@@ -103,6 +103,12 @@ the top of the page:
   sockets, so treat its numbers as a close estimate.
 - **Simulated** – in `-dry-run`, made-up traffic so the page can be explored.
 
+The **Watching** selector at the top of the page switches between the Cordon
+network and any adapter of this PC (for example Wi-Fi). Watching an adapter is
+read-only: nothing on it is changed or filtered, and destination names are
+learned from the DNS answers seen on the wire. When the network is stopped or
+its adapter has no link, the page starts on the PC's main connected adapter.
+
 Recordings are written to `%ProgramData%\Cordon\captures` as raw-IP pcap
 files and stop on their own at 512 MB. Everything is kept in memory for the
 last five minutes only; nothing but a recording you start is written to disk.

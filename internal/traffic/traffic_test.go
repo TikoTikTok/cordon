@@ -73,3 +73,20 @@ func TestSimulate(t *testing.T) {
 		t.Fatalf("simulation produced nothing: %+v", s.Series)
 	}
 }
+
+func TestLearnDNS(t *testing.T) {
+	r := New(netip.MustParsePrefix("192.168.0.0/24"), netip.Addr{})
+	dns := []byte{0, 1, 0x81, 0x80, 0, 1, 0, 2, 0, 0, 0, 0, 7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'c', 'o', 'm', 0, 0, 1, 0, 1,
+		0xC0, 0x0C, 0, 5, 0, 1, 0, 0, 0, 9, 0, 2, 0xC0, 0x0C, // CNAME
+		0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 93, 184, 216, 34}
+	udp := []byte{0, 53, 0xC0, 0x00, 0, byte(8 + len(dns)), 0, 0}
+	ip := []byte{0x45, 0, 0, byte(20 + len(udp) + len(dns)), 0, 0, 0, 0, 64, 17, 0, 0, 8, 8, 8, 8, 192, 168, 0, 3}
+	pkt := append(append(ip, udp...), dns...)
+	r.LearnDNS(pkt)
+	if r.names[netip.MustParseAddr("93.184.216.34")] != "example.com" {
+		t.Fatalf("name not learned: %v", r.names)
+	}
+	for i := range pkt {
+		r.LearnDNS(pkt[:i]) // truncated input must not panic
+	}
+}

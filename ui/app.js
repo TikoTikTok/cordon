@@ -574,6 +574,23 @@ window.addEventListener('beforeunload', (e) => { if (S.dirty) e.preventDefault()
 
 /* ---------- traffic ---------- */
 S.tr = null; S.trPkts = []; S.trPause = false; S.trFilter = ''; S.trHoverX = null;
+S.trSrc = null; S.trWhy = ''; // trSrc: null = choose automatically, '' = this network, else an adapter name
+const realIPs = (a) => (a.ips || []).filter((x) => !x.startsWith('169.254.'));
+// What the Traffic page watches: the network when it can carry traffic, otherwise the PC's main connected adapter.
+const trSource = () => {
+  if (S.trSrc !== null) return S.trSrc;
+  const d = cur().config, ad = S.st.adapters.find((a) => a.name === d.adapter);
+  if (rt().status !== 'stopped' && rt().status !== 'error' && ad && ad.status === 'Up') return '';
+  const up = S.st.adapters.filter((a) => a.status === 'Up' && realIPs(a).length);
+  const best = up.find((a) => !a.virtual) || up[0];
+  return best ? best.name : '';
+};
+const trQ = () => { const a = trSource(); return a ? '?adapter=' + encodeURIComponent(a) : ''; };
+const trPicker = () => { const v = trSource();
+  return `<label class="row" style="gap:8px"><span class="muted">Watching</span><select id="tr-src">
+    <option value="" ${v === '' ? 'selected' : ''}>This network: ${esc(cur().config.name)}</option>
+    ${S.st.adapters.map((a) => `<option value="${esc(a.name)}" ${v === a.name ? 'selected' : ''}>Adapter: ${esc(a.name)}${realIPs(a)[0] ? ' · ' + esc(realIPs(a)[0]) : ''}${a.status === 'Up' ? '' : ' · no link'}</option>`).join('')}
+  </select></label>`; };
 const VIZ = { down: '#338ced', up: '#e76624', tcp: '#338ced', udp: '#e76624', icmp: '#00a888', other: '#d28e05' };
 const bps = (b) => { let v = Number(b || 0) * 8, i = 0; const u = ['b/s', 'kb/s', 'Mb/s', 'Gb/s']; while (v >= 1000 && i < 3) { v /= 1000; i++; } return (i ? v.toFixed(v < 10 ? 2 : 1) : Math.round(v)) + ' ' + u[i]; };
 const hostOf = (ip) => { const l = rt().dhcp.leases.find((x) => x.ip === ip); return (l && l.hostname) || ''; };
@@ -591,11 +608,12 @@ async function pollTraffic() {
   if (S.stopped) return;
   if (S.page === 'traffic' && S.st && cur()) {
     try {
-      const r = await api('GET', `/api/networks/${S.netId}/traffic`);
+      const r = await api('GET', `/api/networks/${S.netId}/traffic${trQ()}`);
       const had = !!S.tr;
+      const why = r.running ? '' : (r.why || ''), whyChanged = why !== S.trWhy; S.trWhy = why;
       S.tr = r.running ? r.traffic : null;
       if (!S.trPause) S.trPkts = S.tr ? S.tr.packets : [];
-      if (had !== !!S.tr) renderPage(); else refreshLive();
+      if (had !== !!S.tr || (whyChanged && !S.tr)) renderPage(); else refreshLive();
     } catch (e) { /* state poll reports connection problems */ }
   }
   setTimeout(pollTraffic, 1000);
@@ -702,9 +720,9 @@ Object.assign(LIVE, {
 });
 
 PAGES.traffic = () => {
-  const intro = head('Traffic', 'Live view of what this network is doing: throughput, who is talking to what, every connection and the packets themselves.');
-  if (!S.tr) return `${intro}<section class="card"><div class="empty">${rt().status === 'stopped' ? 'Start the network to see its traffic.' : 'Waiting for the first measurements…'}</div></section>`;
-  return `${intro}<div class="row"><div class="row" data-live="trhead">${LIVE.trhead()}</div><span class="grow"></span><div class="row" data-live="trbtns">${LIVE.trbtns()}</div></div>${liveBox('trnote')}
+  const intro = head('Traffic', 'Live view of throughput, who is talking to what, every connection and the packets themselves, for this network or any adapter of this PC.');
+  if (!S.tr) return `${intro}<div class="row">${trPicker()}</div><section class="card"><div class="empty">${esc(S.trWhy ? (trSource() ? S.trWhy : (rt().status === 'stopped' ? 'This network is stopped. Start it, or pick an adapter above to watch.' : 'This network is not carrying traffic yet. Pick an adapter above to watch another connection.')) : 'Waiting for the first measurements…')}</div></section>`;
+  return `${intro}<div class="row">${trPicker()}<div class="row" data-live="trhead">${LIVE.trhead()}</div><span class="grow"></span><div class="row" data-live="trbtns">${LIVE.trbtns()}</div></div>${liveBox('trnote')}
     ${liveBox('trkpi', 'div', 'grid cols-4')}
     <section class="card"><header><h3>Throughput</h3><p>last 5 minutes, one point per second</p><span class="grow"></span>
       <div class="legend inline"><span><i class="ln" style="background:${VIZ.down}"></i>Download (to clients)</span><span><i class="ln" style="background:${VIZ.up}"></i>Upload (from clients)</span></div></header>
@@ -718,11 +736,12 @@ Object.assign(ACT, {
   'tr-filter'(ds) { S.trFilter = ds.v || ''; renderPage(); },
   'tr-pause'() { S.trPause = !S.trPause; renderPage(); },
   async 'tr-rec'(ds) {
-    const r = await api('POST', `/api/networks/${S.netId}/capture`, { on: ds.on === '1' });
+    const r = await api('POST', `/api/networks/${S.netId}/capture${trQ()}`, { on: ds.on === '1' });
     toast(ds.on === '1' ? 'Recording to ' + r.path : 'Recording saved: ' + r.path, 'ok');
   },
-  'tr-reveal': () => api('POST', `/api/networks/${S.netId}/capture/reveal`),
+  'tr-reveal': () => api('POST', `/api/networks/${S.netId}/capture/reveal${trQ()}`),
 });
+document.addEventListener('change', (e) => { if (e.target.id === 'tr-src') { S.trSrc = e.target.value; S.tr = null; S.trPkts = []; S.trWhy = ''; renderPage(); } });
 document.addEventListener('input', (e) => { if (e.target.id === 'tr-filter') { S.trFilter = e.target.value; renderLiveOne('trflows'); } });
 let hoverRaf = 0;
 document.addEventListener('pointermove', (e) => {

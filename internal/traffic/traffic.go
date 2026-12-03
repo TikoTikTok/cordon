@@ -11,6 +11,7 @@ import (
 	"os"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -582,4 +583,71 @@ func (r *Recorder) Snapshot() Snapshot {
 	}
 	s.Packets = append(s.Packets, p...)
 	return s
+}
+
+// LearnDNS reads a DNS answer carried in a raw IPv4/UDP packet and remembers
+// which name each returned address belongs to.
+func (r *Recorder) LearnDNS(raw []byte) {
+	if len(raw) < 20 || raw[0]>>4 != 4 || raw[9] != 17 || binary.BigEndian.Uint16(raw[6:8])&0x3FFF != 0 {
+		return
+	}
+	ihl := int(raw[0]&0x0F) * 4
+	if ihl < 20 || len(raw) < ihl+8+12 || binary.BigEndian.Uint16(raw[ihl:ihl+2]) != 53 {
+		return
+	}
+	msg := raw[ihl+8:]
+	if msg[2]&0x80 == 0 || binary.BigEndian.Uint16(msg[4:6]) != 1 {
+		return
+	}
+	an := int(binary.BigEndian.Uint16(msg[6:8]))
+	off := 12
+	var labels []string
+	for {
+		if off >= len(msg) {
+			return
+		}
+		l := int(msg[off])
+		off++
+		if l == 0 {
+			break
+		}
+		if l&0xC0 != 0 || off+l > len(msg) {
+			return
+		}
+		labels = append(labels, string(msg[off:off+l]))
+		off += l
+	}
+	off += 4
+	name := strings.ToLower(strings.Join(labels, "."))
+	if name == "" {
+		return
+	}
+	for i := 0; i < an && i < 32; i++ {
+		for { // skip the record name
+			if off >= len(msg) {
+				return
+			}
+			l := int(msg[off])
+			if l&0xC0 == 0xC0 {
+				off += 2
+				break
+			}
+			off += 1 + l
+			if l == 0 {
+				break
+			}
+		}
+		if off+10 > len(msg) {
+			return
+		}
+		typ, rdlen := binary.BigEndian.Uint16(msg[off:off+2]), int(binary.BigEndian.Uint16(msg[off+8:off+10]))
+		off += 10
+		if off+rdlen > len(msg) {
+			return
+		}
+		if typ == 1 && rdlen == 4 {
+			r.Name(netip.AddrFrom4([4]byte(msg[off:off+4])), name)
+		}
+		off += rdlen
+	}
 }

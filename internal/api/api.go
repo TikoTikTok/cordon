@@ -93,14 +93,19 @@ func (s *Server) Handler() http.Handler {
 		s.m.DeleteLease(r.PathValue("id"), body.MAC)
 		done(w, nil)
 	})
+	// ?adapter=<name> watches any adapter of this PC instead of the network.
 	api.HandleFunc("GET /api/networks/{id}/traffic", func(w http.ResponseWriter, r *http.Request) {
-		snap, ok := s.m.Traffic(r.PathValue("id"))
-		writeJSON(w, http.StatusOK, map[string]any{"running": ok, "traffic": snap})
+		snap, err := s.m.Traffic(r.PathValue("id"), r.URL.Query().Get("adapter"))
+		why := ""
+		if err != nil {
+			why = err.Error()
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"running": err == nil, "why": why, "traffic": snap})
 	})
 	api.HandleFunc("POST /api/networks/{id}/capture", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ On bool }
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		path, err := s.m.Capture(r.PathValue("id"), body.On)
+		path, err := s.m.Capture(r.PathValue("id"), r.URL.Query().Get("adapter"), body.On)
 		if err != nil {
 			fail(w, http.StatusBadRequest, err)
 			return
@@ -108,7 +113,7 @@ func (s *Server) Handler() http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"path": path})
 	})
 	api.HandleFunc("POST /api/networks/{id}/capture/reveal", func(w http.ResponseWriter, r *http.Request) {
-		done(w, s.m.RevealCapture(r.PathValue("id")))
+		done(w, s.m.RevealCapture(r.PathValue("id"), r.URL.Query().Get("adapter")))
 	})
 	api.HandleFunc("POST /api/adapters/refresh", func(w http.ResponseWriter, r *http.Request) {
 		s.m.RefreshProbe()
