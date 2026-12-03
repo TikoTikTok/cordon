@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -169,18 +170,18 @@ func (p Plan) Script() string {
 	b.WriteString("if (-not (Get-NetAdapter -Name $alias -ErrorAction SilentlyContinue)) { throw \"Adapter '$alias' was not found\" }\n")
 	if p.ManageIP {
 		fmt.Fprintf(&b, `
-$ip = %s; $pl = %d
-Set-NetIPInterface -InterfaceAlias $alias -AddressFamily IPv4 -Dhcp Disabled
-$cur = @(Get-NetIPAddress -InterfaceAlias $alias -AddressFamily IPv4 -ErrorAction SilentlyContinue)
-foreach ($c in $cur) {
-  if ($c.IPAddress -ne $ip -or $c.PrefixLength -ne $pl) {
-    Remove-NetIPAddress -InterfaceAlias $alias -IPAddress $c.IPAddress -Confirm:$false -ErrorAction SilentlyContinue
-  }
+$ip = %s; $pl = %d; $mask = %s
+# netsh is used on purpose: the NetTCPIP cmdlets refuse to switch an adapter
+# to a static address while its link is down ("Inconsistent parameters
+# PolicyStore PersistentStore and Dhcp Enabled").
+$idx = (Get-NetAdapter -Name $alias).ifIndex
+$dhcp = "$((Get-NetIPInterface -InterfaceIndex $idx -AddressFamily IPv4 -ErrorAction SilentlyContinue).Dhcp)"
+$cur = @(Get-NetIPAddress -InterfaceIndex $idx -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { "$($_.PrefixOrigin)" -ne 'WellKnown' })
+if ($dhcp -ne 'Disabled' -or $cur.Count -ne 1 -or $cur[0].IPAddress -ne $ip -or $cur[0].PrefixLength -ne $pl) {
+  $out = & netsh interface ipv4 set address name=$idx source=static address=$ip mask=$mask store=persistent 2>&1
+  if ($LASTEXITCODE -ne 0) { throw "could not set $ip/$pl on '$alias': $("$out".Trim())" }
 }
-if (-not ($cur | Where-Object { $_.IPAddress -eq $ip -and $_.PrefixLength -eq $pl })) {
-  New-NetIPAddress -InterfaceAlias $alias -IPAddress $ip -PrefixLength $pl | Out-Null
-}
-`, q(p.IP), p.Prefix)
+`, q(p.IP), p.Prefix, q(net.IP(net.CIDRMask(p.Prefix, 32)).String()))
 	}
 	if p.Uplink {
 		fmt.Fprintf(&b, `
@@ -231,8 +232,11 @@ func (s *Sys) Teardown(id, alias string) error {
 // configuration.
 func (s *Sys) Release(alias, ip string) error {
 	script := fmt.Sprintf(`
-Remove-NetIPAddress -InterfaceAlias %[1]s -IPAddress %[2]s -Confirm:$false -ErrorAction SilentlyContinue
-Set-NetIPInterface -InterfaceAlias %[1]s -AddressFamily IPv4 -Dhcp Enabled
+$a = Get-NetAdapter -Name %[1]s -ErrorAction SilentlyContinue
+if ($a) {
+  Remove-NetIPAddress -InterfaceIndex $a.ifIndex -IPAddress %[2]s -Confirm:$false -ErrorAction SilentlyContinue
+  & netsh interface ipv4 set address name=$($a.ifIndex) source=dhcp store=persistent 2>&1 | Out-Null
+}
 `, q(alias), q(ip))
 	return s.exec("release adapter "+alias, script)
 }

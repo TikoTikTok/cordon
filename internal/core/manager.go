@@ -60,6 +60,7 @@ type runtime struct {
 	trafficKey string
 	sniffer    *traffic.Sniffer
 	simStop    chan struct{}
+	linkUp     bool
 }
 
 type Manager struct {
@@ -160,10 +161,41 @@ func (m *Manager) Startup() {
 	}
 	go func() {
 		for {
-			time.Sleep(20 * time.Second)
+			time.Sleep(8 * time.Second)
 			m.RefreshProbe()
+			m.recover()
 		}
 	}()
+}
+
+// recover re-applies enabled networks that are not fully up once their adapter
+// has a link, so plugging the cable in is enough to bring a network to life.
+func (m *Manager) recover() {
+	m.mu.Lock()
+	if m.probe == nil {
+		m.mu.Unlock()
+		return
+	}
+	up := map[string]bool{}
+	for _, a := range m.probe.Adapters {
+		up[a.Name] = a.Status == "Up"
+	}
+	var ids []string
+	for _, n := range m.cfg.Networks {
+		rt := m.rt(n.ID)
+		was := rt.linkUp
+		rt.linkUp = up[n.Adapter]
+		if !n.Enabled || !rt.linkUp {
+			continue
+		}
+		if !was { // only on the transition, so a lasting error is not retried forever
+			ids = append(ids, n.ID)
+		}
+	}
+	m.mu.Unlock()
+	for _, id := range ids {
+		m.Apply(id)
+	}
 }
 
 func (m *Manager) stopServices(rt *runtime) {
