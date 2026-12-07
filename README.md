@@ -1,5 +1,10 @@
 # Cordon
 
+[![check](https://github.com/TikoTikTok/cordon/actions/workflows/check.yml/badge.svg)](https://github.com/TikoTikTok/cordon/actions/workflows/check.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6)
+![go](https://img.shields.io/github/go-mod/go-version/TikoTikTok/cordon)
+
 An isolated-by-default virtual network controller for Windows.
 
 Pick an adapter (a VMware VMnet, a Hyper-V vEthernet, a USB Ethernet port with a
@@ -198,3 +203,21 @@ internal/api            loopback HTTP API (session token + Host check)
 ui/                     embedded web interface (no build step)
 scripts/                WinDivert fetch script
 ```
+
+## Use responsibly
+
+Cordon changes adapter addresses and Windows Firewall rules and needs
+administrator rights. Try it in a VM or on a spare adapter first. The packet
+inspector and HTTPS decryption are for traffic on machines and networks you own
+or are allowed to monitor; HTTPS decryption only works for programs you start
+yourself with the key log turned on, and the **HTTPS decryption** button on the
+Traffic page turns it off again.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Please report vulnerabilities privately,
+as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

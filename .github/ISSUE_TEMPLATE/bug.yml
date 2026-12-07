@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Pick adapter ...
+        2. Start the network ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Cordon commit or release
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and build
+      placeholder: Windows 11 Pro 24H2 (26100)
+    validations:
+      required: true
+  - type: dropdown
+    id: adapter
+    attributes:
+      label: Adapter type
+      options: [VMware VMnet, Hyper-V vEthernet, USB / physical Ethernet, Wi-Fi, Other]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log output
+      description: Remove addresses or names you do not want public.
+      render: text
