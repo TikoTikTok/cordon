@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 470" role="img" aria-labelledby="wt wd">
+<title id="wt">How Cordon works</title>
+<desc id="wd">Lab devices sit on one adapter of this PC. Cordon gives that adapter an address and runs DHCP, DNS, access control and a stateful rule engine for it. The uplink to the internet is closed by default and opens only through allow rules. Every packet is recorded for the Traffic page and the packet inspector, which decodes protocols, rebuilds HTTP and decrypts HTTPS from a browser key log.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#e6edf3}
+.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+.t{font-size:24px;font-weight:700;text-anchor:middle}
+.s{font-size:17px;fill:#8b98a5;text-anchor:middle}
+.k{font-size:16px;fill:#8b98a5;text-anchor:middle}
+.b{fill:#131a22;stroke:#2a3644;stroke-width:2}
+.c{fill:#0f1a17;stroke:#34d399;stroke-opacity:.55;stroke-width:2}
+</style>
+<rect x="1" y="1" width="1278" height="468" rx="24" fill="#0a0e13" stroke="#ffffff" stroke-opacity=".1" stroke-width="2"/>
+<rect class="b" x="40" y="70" width="210" height="190" rx="16"/>
+<text class="t" x="145" y="112">Lab devices</text>
+<text class="s" x="145" y="146">VMs, a Pi, a phone,</text>
+<text class="s" x="145" y="170">anything on the port</text>
+<text class="k m" x="145" y="214">10.77.0.0/24</text><text class="k" x="145" y="240" style="font-size:13px">VMnet · vEthernet · USB</text>
+<path d="M250 165H330" stroke="#5c6b7a" stroke-width="2.5"/>
+<text class="k" x="290" y="150">adapter</text>
+
+<rect x="330" y="40" width="600" height="250" rx="18" fill="#34d399" fill-opacity=".03" stroke="#34d399" stroke-opacity=".5" stroke-width="2" stroke-dasharray="7 7"/>
+<text class="m" x="350" y="66" font-size="15" style="fill:#34d399">Cordon on this PC · 10.77.0.1</text>
+<rect class="c" x="352" y="86" width="132" height="84" rx="12"/><text class="t" x="418" y="124" font-size="21">DHCP</text><text class="s" x="418" y="152" style="font-size:14px">leases, reservations</text>
+<rect class="c" x="496" y="86" width="132" height="84" rx="12"/><text class="t" x="562" y="124" font-size="21">DNS</text><text class="s" x="562" y="152" style="font-size:14px">local names only</text>
+<rect class="c" x="640" y="86" width="132" height="84" rx="12"/><text class="t" x="706" y="124" font-size="21">Access</text><text class="s" x="706" y="152" style="font-size:14px">known devices</text>
+<rect class="c" x="784" y="86" width="132" height="84" rx="12"/><text class="t" x="850" y="124" font-size="21">Rules</text><text class="s" x="850" y="152" style="font-size:14px">stateful, ordered</text>
+<rect class="b" x="352" y="190" width="564" height="80" rx="12"/>
+<text class="t" x="634" y="224" font-size="20">Packet engine</text>
+<text class="s" x="634" y="252" style="font-size:15px">WinDivert: every packet to, from or through this PC is judged by the rules</text>
+<path d="M930 165H1030" stroke="#5c6b7a" stroke-width="2.5" stroke-dasharray="5 6"/>
+<rect x="972" y="128" width="12" height="74" rx="6" fill="#f87171"/>
+<text class="k" x="978" y="112">uplink</text>
+<text class="k" x="978" y="230" style="fill:#f87171">closed by</text><text class="k" x="978" y="250" style="fill:#f87171">default</text>
+<rect class="b" x="1030" y="70" width="210" height="190" rx="16"/>
+<text class="t" x="1135" y="112">Internet</text>
+<text class="s" x="1135" y="146">and your other</text>
+<text class="s" x="1135" y="170">networks</text>
+<text class="k" x="1135" y="222" style="fill:#34d399">only through allow rules</text>
+<path d="M634 290V330" stroke="#5c6b7a" stroke-width="2.5"/>
+<text class="k" x="700" y="316">every packet</text>
+<rect class="b" x="40" y="330" width="1200" height="110" rx="16"/>
+<text x="70" y="370" font-size="22" font-weight="700">Traffic and packet inspector</text>
+<text x="70" y="404" font-size="17" style="fill:#8b98a5">Live rates, flows, verdicts and pcap export. Click any packet: layered decode with hex, TCP streams rebuilt,</text>
+<text x="70" y="428" font-size="17" style="fill:#8b98a5">HTTP/1.x and HTTP/2 messages with JSON and XML trees, HTTPS decrypted from your browser's TLS key log.</text>
+</svg>

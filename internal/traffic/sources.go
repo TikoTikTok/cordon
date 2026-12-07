@@ -125,10 +125,10 @@ func Simulate(r *Recorder, clients func() []netip.Addr, stop <-chan struct{}) {
 		ok   bool
 	}
 	dests := []dest{
-		{"203.0.113.10", "cdn.example.com", 443, 6, 42000, 1500, true},
-		{"203.0.113.24", "updates.example.net", 443, 6, 90000, 900, true},
+		{"203.0.113.10", "cdn.example.com", 443, 6, 8000, 600, true},
+		{"203.0.113.24", "updates.example.net", 443, 6, 16000, 400, true},
 		{"198.51.100.7", "api.example.org", 443, 6, 3000, 2200, true},
-		{"198.51.100.53", "mirror.example.org", 80, 6, 60000, 700, true},
+		{"198.51.100.53", "mirror.example.org", 80, 6, 12000, 300, true},
 		{"203.0.113.80", "telemetry.example.net", 443, 6, 400, 5200, true},
 		{"198.51.100.99", "ntp.example.org", 123, 17, 90, 90, true},
 		{"192.168.1.20", "", 445, 6, 0, 120, false},

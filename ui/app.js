@@ -166,12 +166,12 @@ const LIVE = {
   side() {
     const a = S.st.app, c = cur();
     const counts = c ? { dhcp: rt().dhcp.leases.length || '', devices: live().devices.length || '', firewall: live().firewall.rules.filter((r) => r.enabled).length || '' } : {};
-    return `<div class="brand"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#10261d"/><path d="M16 6l8.500 3.300v6.400c0 5.200-3.500 8.900-8.500 10.600-5-1.700-8.500-5.400-8.500-10.600V9.300z" fill="none" stroke="#34d399" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="15.500" r="2.500" fill="#34d399"/></svg><div><b>Cordon</b><span>isolated by default</span></div></div>
+    return `<div class="brand"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#10261d"/><path d="M32 9.5l18 7v14.2c0 11.6-7.6 19.8-18 23.8-10.4-4-18-12.2-18-23.8V16.5z" fill="#34d399" fill-opacity=".08" stroke="#34d399" stroke-width="3.6" stroke-linejoin="round"/><path d="M32 23.5L24.5 36.5H39.5Z" fill="none" stroke="#34d399" stroke-opacity=".55" stroke-width="2.2" stroke-linejoin="round"/><circle cx="32" cy="23.5" r="3.8" fill="#34d399"/><circle cx="24.5" cy="36.5" r="3.8" fill="#34d399"/><circle cx="39.5" cy="36.5" r="3.8" fill="#34d399"/></svg><div><b>Cordon</b><span>isolated by default</span></div></div>
     <div class="nets"><h4>Networks</h4>${S.st.networks.map((n) => `<a class="${n.config.id === S.netId ? 'on' : ''}" data-act="pick-net" data-id="${n.config.id}"><i class="dot ${n.runtime.status}"></i><span class="nm">${esc(n.config.name)}</span></a>`).join('')}
       <a class="add" data-act="new-net">${ic('plus').replace('<svg', '<svg width="14" height="14"')}<span>New network</span></a></div>
     <nav class="nav"><h4>Configure</h4>${NAV.map(([id, label, icon]) => `<a class="${S.page === id ? 'on' : ''}" href="#${id}">${ic(icon)}${label}<span class="count">${counts[id] || ''}</span></a>`).join('')}</nav>
     <div class="foot">
-      <div><i class="dot ${a.engineReady ? 'running' : 'error'}"></i>Packet engine ${a.engineReady ? 'ready' : 'not installed'}</div>
+      <div><i class="dot ${a.engineReady ? 'running' : 'error'}"></i>Packet engine ${a.dryRun ? 'simulated' : a.engineReady ? 'ready' : 'not installed'}</div>
       <div><i class="dot ${a.dryRun ? 'degraded' : a.elevated ? 'running' : 'error'}"></i>${a.dryRun ? 'Dry-run mode' : a.elevated ? 'Administrator' : 'Not elevated'}</div>
       <div class="faint">v${esc(a.version)}</div>
     </div>`;
@@ -211,7 +211,7 @@ const LIVE = {
     return `<div class="card tile"><label>Adapter</label><div class="v sm">${esc(c.adapter || '—')}</div><div class="d">${esc(c.hostIP)}/${c.prefix}</div></div>
       <div class="card tile"><label>DHCP ${svc(r.dhcp.running, r.dhcp.error)}</label><div class="v">${r.dhcp.leases.length}</div><div class="d">leases · ${num(r.dhcp.stats.ack)} acks</div></div>
       <div class="card tile"><label>DNS ${svc(r.dns.running, r.dns.error)}</label><div class="v">${num(r.dns.stats.queries)}</div><div class="d">${num(r.dns.stats.local)} local · ${num(r.dns.stats.refused + r.dns.stats.blocked)} refused</div></div>
-      <div class="card tile"><label>Firewall ${r.fw.running ? '<span class="pill ok">enforcing</span>' : '<span class="pill bad">not enforcing</span>'}</label><div class="v">${num(sum('dropped'))}</div><div class="d">dropped · ${num(sum('allowed'))} allowed · ${num(r.fw.states)} flows</div></div>`;
+      <div class="card tile"><label>Firewall ${r.fw.running ? `<span class="pill ok">${r.fw.simulated ? 'simulated' : 'enforcing'}</span>` : '<span class="pill bad">not enforcing</span>'}</label><div class="v">${num(sum('dropped'))}</div><div class="d">dropped · ${num(sum('allowed'))} allowed · ${num(r.fw.states)} flows</div></div>`;
   },
   events(limit) {
     let ev = S.st.events.filter((e) => S.evFilter === 'all' || e.level === S.evFilter || (S.evFilter === 'warn' && e.level === 'error'));
@@ -257,6 +257,7 @@ const LIVE = {
   },
   engine() {
     const r = rt(), a = S.st.app;
+    if (r.fw.running && r.fw.simulated) return `<div class="note info">${ic('info')}<div><b>Dry-run: the rules judge simulated traffic.</b> Nothing is intercepted; the verdicts and counters below are what these rules would do to the made-up packets on the Traffic page. ${num(r.fw.states)} tracked flows.</div></div>`;
     if (r.fw.running) return `<div class="note info">${ic('check')}<div><b>Packet engine is enforcing.</b> Every IPv4 packet to, from or through this PC that involves ${esc(subnet(live().hostIP, live().prefix)?.cidr)} is checked against the rules below. ${num(r.fw.states)} tracked flows.</div></div>`;
     if (r.status === 'stopped') return `<div class="note info">${ic('info')}<div>The network is stopped. Rules are enforced while it runs${a.engineReady ? '.' : ', once the packet engine is installed (see Settings).'}</div></div>`;
     return `<div class="note error">${ic('alert')}<div><b>Rules are not being enforced by the packet engine.</b> ${esc(r.fw.error || '')}. Allow-rules of the input chain are mirrored into Windows Firewall so services stay reachable, and the uplink stays closed unless you explicitly waive filtering. ${a.engineReady ? '' : 'Install the engine from Settings.'}</div></div>`;

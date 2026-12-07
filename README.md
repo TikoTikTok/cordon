@@ -1,9 +1,24 @@
-# Cordon
+<p align="center">
+  <img src="docs/media/hero.svg" width="100%" alt="Cordon. Isolated-by-default virtual networks for Windows. Nothing gets out unless you allow it. Three lab devices sit inside a closed segment behind this PC; two packets are dropped at the uplink, one matches an allow rule and reaches the internet.">
+</p>
 
-[![check](https://github.com/TikoTikTok/cordon/actions/workflows/check.yml/badge.svg)](https://github.com/TikoTikTok/cordon/actions/workflows/check.yml)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6)
-![go](https://img.shields.io/github/go-mod/go-version/TikoTikTok/cordon)
+<p align="center">
+  <a href="https://github.com/TikoTikTok/cordon/actions/workflows/check.yml"><img src="https://github.com/TikoTikTok/cordon/actions/workflows/check.yml/badge.svg" alt="check"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6" alt="Platform: Windows 10/11">
+  <img src="https://img.shields.io/github/go-mod/go-version/TikoTikTok/cordon" alt="Go version">
+</p>
+
+<p align="center">
+  <a href="#see-it-run">See it run</a> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#run">Run</a> ·
+  <a href="#traffic-monitoring">Traffic</a> ·
+  <a href="#packet-inspector">Packet inspector</a> ·
+  <a href="#limits-you-should-know">Limits</a> ·
+  <a href="SECURITY.md">Security</a>
+</p>
 
 An isolated-by-default virtual network controller for Windows.
 
@@ -15,6 +30,49 @@ uplink and allow it with a rule.**
 
 One executable, no installer. It runs as a normal desktop app in its own window
 (no browser, no console), using the WebView2 runtime that ships with Windows 11.
+
+## See it run
+
+<p align="center">
+  <a href="docs/media/cordon-demo.mp4"><img src="docs/media/cordon-demo.gif" width="800" alt="A 40-second film of Cordon in dry-run: a lab network of four machines starts with nothing allowed out. The uplink is opened after a confirmation, the Web out rule is switched on and applied, the Traffic page shows passed and dropped packets, a JSON packet is found and opened, its layers are shown linked to their bytes, and its connection view rebuilds the HTTP exchange with the JSON body as a tree. It ends on the Cordon logo and the line: Nothing gets out unless you allow it."></a>
+</p>
+
+One real session of Cordon in `-dry-run`, recorded in Chromium. Four lab machines join over DHCP and
+nothing gets out. The person opens the uplink, turns on one rule, watches what it allows and what it
+drops, filters the packets for `json` and opens one: the HTTP exchange rebuilt, its body as a tree.
+Every click is a real click. How it was made, and how to make it again:
+[docs/media/film](docs/media/film/README.md).
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/overview.png" alt="Overview of the Lab network: four clients, this PC, and the outside unreachable; DHCP and DNS on, the firewall judging traffic."></td>
+    <td width="50%"><img src="docs/screenshots/firewall.png" alt="Firewall page: default policies and ordered rules with live hit counters; Web out (HTTP/HTTPS) turned on."></td>
+  </tr>
+  <tr>
+    <td align="center">Overview: closed until you open it</td>
+    <td align="center">Firewall: ordered, stateful rules with live hits</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/traffic.png" alt="Traffic page: live download and upload, connections, dropped packets and a five-minute throughput chart."></td>
+    <td width="50%"><img src="docs/screenshots/inspector-packet.png" alt="Packet inspector: one HTTP packet decoded layer by layer (IPv4, TCP, HTTP) with its bytes."></td>
+  </tr>
+  <tr>
+    <td align="center">Traffic: live, per client and per connection</td>
+    <td align="center">Packet inspector: every layer, linked to its bytes</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/inspector-connection.png" alt="Connection view: the TCP stream rebuilt into HTTP messages, a gzip JSON response shown as a tree."></td>
+    <td width="50%"><img src="docs/screenshots/uplink-confirm.png" alt="The confirmation Cordon shows before it opens the uplink."></td>
+  </tr>
+  <tr>
+    <td align="center">Connection: HTTP rebuilt, JSON and XML as trees</td>
+    <td align="center">Opening the uplink is always a decision</td>
+  </tr>
+</table>
+
+The screenshots come from the same session (`node docs/media/film/record.mjs --probe`). In `-dry-run`
+the traffic is simulated and the packet engine is replaced by the same rule engine judging that
+simulated traffic, so everything on these pages works without administrator rights or a driver.
 
 ## What it does
 
@@ -30,6 +88,12 @@ One executable, no installer. It runs as a normal desktop app in its own window
 | **Multiple networks** | Each with its own adapter, services and rules. |
 | **Config** | JSON export / import. Everything lives in `%ProgramData%\Cordon`. |
 
+## How it works
+
+<p align="center">
+  <img src="docs/media/how-it-works.svg" width="100%" alt="Lab devices sit on one adapter of this PC. Cordon gives that adapter an address and runs DHCP, DNS, access control and a stateful rule engine for it. The uplink to the internet is closed by default and opens only through allow rules. Every packet is recorded for the Traffic page and the packet inspector.">
+</p>
+
 ## Run
 
 ```powershell
@@ -41,8 +105,9 @@ Closing the window (or **Settings → Quit**) stops every network and closes eve
 uplink.
 
 Flags: `-dry-run` (makes no system changes; DHCP and DNS listen on
-`127.0.0.1:6767` and `127.0.0.1:5454` so the whole interface can be explored
-safely), `-data <dir>`, `-port 7878`, `-no-elevate`, `-browser` (show the
+`127.0.0.1:6767` and `127.0.0.1:5454`, the traffic is simulated and the firewall
+rules judge that simulated traffic, so the whole interface can be explored
+safely without the packet engine), `-data <dir>`, `-port 7878`, `-no-elevate`, `-browser` (show the
 interface in your browser instead of the app window) and `-headless` (no
 interface, serve only).
 
@@ -154,7 +219,7 @@ HTTPS payloads are encrypted, so by default the inspector shows the TLS
 handshake only: version, cipher suite, server name and application protocol.
 **HTTPS decryption** (button on the Traffic page, off by default) sets
 `SSLKEYLOGFILE` for your Windows user so browsers that honour it (Chrome, Edge,
-Firefox) write their TLS session keys to `%LOCALAPPDATA%\Cordon	ls-keys.log`;
+Firefox) write their TLS session keys to `%LOCALAPPDATA%\Cordon\tls-keys.log`;
 Cordon then decrypts those connections (TLS 1.3 and TLS 1.2 AEAD suites) and
 decodes the HTTP inside, HTTP/2 included. Browsers must be restarted, and only
 connections opened afterwards can be decrypted. It does not cover other

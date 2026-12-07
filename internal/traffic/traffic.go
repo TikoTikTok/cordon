@@ -140,6 +140,7 @@ func (p *rawPkt) view() Packet {
 
 // Recorder aggregates packets for one network.
 type Recorder struct {
+	judge  atomic.Pointer[func(raw []byte) bool]
 	mu     sync.Mutex
 	subnet netip.Prefix
 	host   netip.Addr
@@ -277,6 +278,9 @@ func flagString(f uint8) string {
 func (r *Recorder) Observe(raw []byte, allowed bool) {
 	if len(raw) < 20 || raw[0]>>4 != 4 {
 		return
+	}
+	if j := r.judge.Load(); j != nil {
+		allowed = (*j)(raw)
 	}
 	ihl := int(raw[0]&0x0F) * 4
 	if ihl < 20 || len(raw) < ihl {
@@ -824,3 +828,8 @@ func (r *Recorder) Conversation(id uint64) (pkts []RawPacket, truncated bool) {
 	}
 	return pkts, truncated
 }
+
+// SetJudge makes the recorder ask f for every packet's verdict instead of
+// trusting the source. Dry-run uses it to run the real rule engine on
+// simulated traffic.
+func (r *Recorder) SetJudge(f func(raw []byte) bool) { r.judge.Store(&f) }

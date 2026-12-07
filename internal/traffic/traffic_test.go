@@ -124,3 +124,18 @@ func TestPacketFilterAndInspectorStore(t *testing.T) {
 		t.Error("raw packet missing")
 	}
 }
+
+// The judge decides every verdict, whatever the source claims (dry-run runs the rule engine this way).
+func TestJudge(t *testing.T) {
+	sub, host := netip.MustParsePrefix("10.77.0.0/24"), netip.MustParseAddr("10.77.0.1")
+	r := New(sub, host)
+	c := netip.MustParseAddr("10.77.0.100")
+	r.SetJudge(func(raw []byte) bool { return raw[9] != 6 || raw[23] != 0x5c }) // drop TCP to port 4444 (0x115c)
+	r.Observe(BuildPacket(6, c, netip.MustParseAddr("203.0.113.200"), 50000, 4444, 0x02, 0), true)
+	r.Observe(BuildPacket(6, c, netip.MustParseAddr("203.0.113.10"), 50001, 443, 0x02, 0), false)
+	r.Tick(time.Now())
+	s := r.Snapshot()
+	if len(s.Series) != 1 || s.Series[0].Drop != 1 || s.Series[0].Pkts != 2 {
+		t.Fatalf("judge not applied: %+v", s.Series)
+	}
+}

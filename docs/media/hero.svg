@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" role="img" aria-labelledby="ht hd">
+<title id="ht">Cordon</title>
+<desc id="hd">Cordon: isolated-by-default virtual networks for Windows. Three lab devices sit inside a closed segment behind this PC. Two of their packets try to leave and are dropped at the uplink; a third matches an allow rule and reaches the internet.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#e6edf3}
+.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+.l{font-size:19px;fill:#8b98a5;text-anchor:middle}
+</style>
+<rect x="1" y="1" width="1278" height="398" rx="24" fill="#0a0e13" stroke="#ffffff" stroke-opacity=".1" stroke-width="2"/>
+<g transform="translate(64 58) scale(1.6)"><path d="M32 9.5l18 7v14.2c0 11.6-7.6 19.8-18 23.8-10.4-4-18-12.2-18-23.8V16.5z" fill="#34d399" fill-opacity=".08" stroke="#34d399" stroke-width="3.2" stroke-linejoin="round"/><path d="M32 23.5L24.5 36.5H39.5Z" fill="none" stroke="#34d399" stroke-opacity=".55" stroke-width="2" stroke-linejoin="round"/><circle cx="32" cy="23.5" r="3.6" fill="#34d399"/><circle cx="24.5" cy="36.5" r="3.6" fill="#34d399"/><circle cx="39.5" cy="36.5" r="3.6" fill="#34d399"/></g>
+<text x="176" y="152" font-size="104" font-weight="800" letter-spacing="-3">Cordon</text>
+<text x="70" y="236" font-size="28" font-weight="500" fill-opacity=".9">Isolated-by-default virtual networks for Windows.</text>
+<text x="70" y="280" font-size="28" font-weight="700">Nothing gets out unless you <tspan fill="#34d399">allow it</tspan>.</text>
+<text class="m" x="70" y="342" font-size="16" style="fill:#8b98a5">DHCP · DNS · access control · stateful firewall · live traffic · packet inspector</text>
+<rect x="818" y="50" width="250" height="300" rx="18" fill="#34d399" fill-opacity=".03" stroke="#34d399" stroke-opacity=".45" stroke-width="2" stroke-dasharray="7 7"/>
+<text class="m" x="834" y="74" font-size="14" style="fill:#34d399;fill-opacity:.8">isolated segment</text>
+
+<path d="M888 112L980 192" stroke="#2a3644" stroke-width="2"/>
+<path d="M888 192L980 192" stroke="#2a3644" stroke-width="2"/>
+<path d="M888 272L980 192" stroke="#2a3644" stroke-width="2"/>
+<path d="M1040 192H1176" stroke="#2a3644" stroke-width="2" stroke-dasharray="4 6"/>
+<g transform="translate(868 112)"><rect x="-20" y="-16" width="40" height="27" rx="4" fill="#131a22" stroke="#3a4757" stroke-width="2"/><path d="M-8 17h16M0 11v6" stroke="#3a4757" stroke-width="2.5" stroke-linecap="round"/></g>
+<g transform="translate(868 192)"><rect x="-20" y="-16" width="40" height="27" rx="4" fill="#131a22" stroke="#3a4757" stroke-width="2"/><path d="M-8 17h16M0 11v6" stroke="#3a4757" stroke-width="2.5" stroke-linecap="round"/></g>
+<g transform="translate(868 272)"><rect x="-20" y="-16" width="40" height="27" rx="4" fill="#131a22" stroke="#3a4757" stroke-width="2"/><path d="M-8 17h16M0 11v6" stroke="#3a4757" stroke-width="2.5" stroke-linecap="round"/></g>
+<text class="l" x="868" y="328" font-size="17">lab devices</text>
+<g transform="translate(1010 192)"><circle r="30" fill="#131a22" stroke="#34d399" stroke-width="2.5"/><path d="M0 -15l11 4.3v8.6c0 7-4.6 12-11 14.4-6.4-2.4-11-7.4-11-14.4v-8.6z" fill="none" stroke="#34d399" stroke-width="2.4" stroke-linejoin="round"/></g>
+<text class="l" x="1010" y="248">this PC</text>
+<g><rect x="1102" y="158" width="8" height="68" rx="4" fill="#f87171"><animate attributeName="fill" dur="9.0s" repeatCount="indefinite" values="#f87171;#f87171;#34d399;#34d399;#f87171;#f87171" keyTimes="0;0.7667;0.7778;0.9444;0.9556;1"/></rect></g>
+<text class="l m" x="1106" y="144" font-size="16">uplink</text>
+<g transform="translate(1206 192)"><circle r="30" fill="#131a22" stroke="#3a4757" stroke-width="2.5"/><g fill="none" stroke="#8b98a5" stroke-width="2"><circle r="14"/><path d="M-14 0h28M0 -14c-7 8-7 20 0 28M0 -14c7 8 7 20 0 28"/></g></g>
+<text class="l" x="1206" y="248">internet</text>
+<circle r="7" fill="#34d399" opacity="0"><animateTransform attributeName="transform" type="translate" dur="9.0s" repeatCount="indefinite" values="888 112;888 112;1010 192;1010 192;1098 192;1098 192" keyTimes="0;0.0333;0.1444;0.1778;0.2222;1"/><animate attributeName="opacity" dur="9.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.0333;0.0389;0.2222;0.2278;1"/><animate attributeName="fill" dur="9.0s" repeatCount="indefinite" values="#34d399;#34d399;#f87171;#f87171" keyTimes="0;0.1667;0.1778;1"/></circle>
+<g opacity="0" transform="translate(1106 192)"><circle r="14" fill="#f87171"/><path d="M-5 -5l10 10M5 -5l-10 10" stroke="#1a0606" stroke-width="3" stroke-linecap="round"/><text class="m" y="86" font-size="17" font-weight="700" text-anchor="middle" style="fill:#f87171">drop · smb/445</text><animate attributeName="opacity" dur="9.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.2222;0.2278;0.3222;0.3333;1"/></g>
+<circle r="7" fill="#34d399" opacity="0"><animateTransform attributeName="transform" type="translate" dur="9.0s" repeatCount="indefinite" values="888 272;888 272;1010 192;1010 192;1098 192;1098 192" keyTimes="0;0.3222;0.4333;0.4667;0.5111;1"/><animate attributeName="opacity" dur="9.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.3222;0.3278;0.5111;0.5167;1"/><animate attributeName="fill" dur="9.0s" repeatCount="indefinite" values="#34d399;#34d399;#f87171;#f87171" keyTimes="0;0.4556;0.4667;1"/></circle>
+<g opacity="0" transform="translate(1106 192)"><circle r="14" fill="#f87171"/><path d="M-5 -5l10 10M5 -5l-10 10" stroke="#1a0606" stroke-width="3" stroke-linecap="round"/><text class="m" y="86" font-size="17" font-weight="700" text-anchor="middle" style="fill:#f87171">drop · tcp/4444</text><animate attributeName="opacity" dur="9.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.5111;0.5167;0.6111;0.6222;1"/></g>
+<circle r="7" fill="#34d399" opacity="0"><animateTransform attributeName="transform" type="translate" dur="9.0s" repeatCount="indefinite" values="888 192;888 192;1010 192;1010 192;1176 192;1176 192" keyTimes="0;0.6333;0.7444;0.7778;0.8667;1"/><animate attributeName="opacity" dur="9.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.6333;0.6389;0.8667;0.8722;1"/><animate attributeName="fill" dur="9.0s" repeatCount="indefinite" values="#34d399;#34d399;#34d399;#34d399" keyTimes="0;0.7667;0.7778;1"/></circle>
+<g opacity="0" transform="translate(1206 134)"><circle r="14" fill="#34d399"/><path d="M-6.5 .5l4.5 4.5 8.5-9.5" fill="none" stroke="#04130d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text class="m" y="-26" font-size="17" font-weight="700" text-anchor="middle" style="fill:#34d399">allow · https</text><animate attributeName="opacity" dur="9.0s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.8667;0.8722;0.9667;0.9778;1"/></g>
+</svg>

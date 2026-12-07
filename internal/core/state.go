@@ -32,8 +32,9 @@ type DNSState struct {
 }
 
 type FWState struct {
-	Running bool   `json:"running"`
-	Error   string `json:"error"`
+	Running   bool   `json:"running"`
+	Simulated bool   `json:"simulated"`
+	Error     string `json:"error"`
 	fw.Snapshot
 }
 
@@ -102,7 +103,8 @@ func (m *Manager) warnings(n *model.Network, rt *runtime) []Warning {
 		if strings.Contains(desc, "vmnet8") {
 			add("warn", "VMnet8 is VMware's NAT network: VMware's own NAT service gives guests internet access no matter what Cordon does. Use a host-only VMnet for real isolation.")
 		}
-		if strings.Contains(desc, "vmware") && n.DHCP.Enabled {
+		// In dry-run Cordon's DHCP answers only on 127.0.0.1, so it cannot clash with VMware's.
+		if strings.Contains(desc, "vmware") && n.DHCP.Enabled && !m.DryRun {
 			for _, s := range m.probe.Services {
 				if s.Name == "VMnetDHCP" && s.Status == "Running" {
 					add("warn", "VMware's DHCP service is running. Turn off \"Use local DHCP service\" for this VMnet in VMware's Virtual Network Editor, or two DHCP servers will answer.")
@@ -113,7 +115,7 @@ func (m *Manager) warnings(n *model.Network, rt *runtime) []Warning {
 	if rt.status == "stopped" {
 		return w
 	}
-	if n.Firewall.Enabled && rt.engine == nil {
+	if n.Firewall.Enabled && !rt.enforcing() {
 		add("error", "Packet firewall is NOT enforcing ("+rt.fwErr+"). Input rules fall back to Windows Firewall allow-rules; forward rules are not applied.")
 	}
 	if !n.Firewall.Enabled {
@@ -122,10 +124,10 @@ func (m *Manager) warnings(n *model.Network, rt *runtime) []Warning {
 	if rt.uplinkHeld != "" {
 		add("warn", "Uplink requested but held closed: "+rt.uplinkHeld+".")
 	}
-	if rt.uplinkActive && rt.engine == nil {
+	if rt.uplinkActive && !rt.enforcing() {
 		add("error", "Uplink is open WITHOUT packet filtering: every client can reach any outside address.")
 	}
-	if rt.uplinkActive && rt.engine != nil {
+	if rt.uplinkActive && rt.enforcing() {
 		open := n.Firewall.DefaultForward == "allow"
 		for _, r := range n.Firewall.Rules {
 			open = open || (r.Enabled && r.Chain == "forward" && r.Action == "allow")
@@ -171,7 +173,7 @@ func (m *Manager) State() *State {
 			r.DNS.Running = rt.dns.Running()
 			r.DNS.Stats, r.DNS.Recent = rt.dns.Stats()
 		}
-		r.FW = FWState{Error: rt.fwErr, Running: rt.engine != nil}
+		r.FW = FWState{Error: rt.fwErr, Running: rt.enforcing(), Simulated: rt.simEngine}
 		if rt.filter != nil {
 			r.FW.Snapshot = rt.filter.Snapshot()
 		} else {

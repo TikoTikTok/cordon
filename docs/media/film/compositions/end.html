@@ -1,0 +1,118 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    /* The lockup: the Cordon mark (docs/media/logo.svg) and the name, on the green ground. */
+    #end-lockup {
+      position: absolute;
+      left: 589px;
+      top: 318px;
+      width: 760px;
+      height: 170px;
+    }
+    #end-badge {
+      position: absolute;
+      left: 0;
+      top: 5px;
+      width: 160px;
+      height: 160px;
+    }
+    #end-name-mask {
+      position: absolute;
+      left: 196px;
+      top: 0;
+      width: 564px;
+      height: 170px;
+      overflow: hidden;
+    }
+    #end-name {
+      position: absolute;
+      left: 0;
+      top: 0;
+      font-family: Inter, sans-serif;
+      font-size: 158px;
+      line-height: 170px;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      color: #04130d;
+      white-space: nowrap;
+    }
+    .end-row {
+      position: absolute;
+      left: 160px;
+      width: 1600px;
+      overflow: hidden;
+      text-align: center;
+    }
+    #end-claim {
+      top: 548px;
+      height: 96px;
+    }
+    #end-claim-text {
+      font-family: Inter, sans-serif;
+      font-size: 72px;
+      line-height: 96px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      color: #04130d;
+    }
+    #end-where {
+      top: 690px;
+      height: 60px;
+    }
+    #end-where-text {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 36px;
+      line-height: 60px;
+      font-weight: 400;
+      color: #04130d;
+    }
+  </style>
+
+  <div
+    id="root"
+    data-composition-id="end"
+    data-width="1920"
+    data-height="1080"
+    data-composition-variables='[
+      {"id":"claim","type":"string","label":"Claim","default":"Nothing gets out unless you allow it"},
+      {"id":"where","type":"string","label":"Where to find it","default":"github.com/TikoTikTok/cordon"}
+    ]'
+  >
+    <div id="end-lockup" class="clip" data-start="0.35" data-duration="4.35" data-track-index="1">
+      <svg id="end-badge" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+        <rect width="64" height="64" rx="14" fill="#0c1116" />
+        <path id="end-shield" pathLength="1" stroke-dasharray="1" d="M32 9.5l18 7v14.2c0 11.6-7.6 19.8-18 23.8-10.4-4-18-12.2-18-23.8V16.5z" fill="#34d399" fill-opacity=".08" stroke="#34d399" stroke-width="3.2" stroke-linejoin="round" />
+        <path id="end-tri" d="M32 23.5L24.5 36.5H39.5Z" fill="none" stroke="#34d399" stroke-opacity=".55" stroke-width="2" stroke-linejoin="round" />
+        <circle id="end-n1" cx="32" cy="23.5" r="3.6" fill="#34d399" />
+        <circle id="end-n2" cx="24.5" cy="36.5" r="3.6" fill="#34d399" />
+        <circle id="end-n3" cx="39.5" cy="36.5" r="3.6" fill="#34d399" />
+      </svg>
+      <div id="end-name-mask"><div id="end-name">Cordon</div></div>
+    </div>
+
+    <div id="end-claim" class="clip end-row" data-start="1.1" data-duration="3.6" data-track-index="2">
+      <div id="end-claim-text" data-var-text="claim">Nothing gets out unless you allow it</div>
+    </div>
+    <div id="end-where" class="clip end-row" data-start="1.7" data-duration="3.0" data-track-index="3">
+      <div id="end-where-text" data-var-text="where">github.com/TikoTikTok/cordon</div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      // The mark is set down, its shield is drawn closed around the three nodes, and the name slides out from behind it.
+      tl.fromTo("#end-badge", { scale: 0.6, opacity: 0, transformOrigin: "50% 50%" }, { scale: 1, opacity: 1, duration: 0.42, ease: "back.out(1.7)" }, 0.35);
+      tl.fromTo("#end-shield", { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 0.5, ease: "power2.inOut" }, 0.45);
+      tl.fromTo(["#end-n1", "#end-n2", "#end-n3"], { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.3, ease: "back.out(2)", stagger: 0.06 }, 0.55);
+      tl.fromTo("#end-name", { xPercent: -104 }, { xPercent: 0, duration: 0.5, ease: "power3.out" }, 0.5);
+      tl.fromTo("#end-claim-text", { yPercent: 105 }, { yPercent: 0, duration: 0.45, ease: "power3.out" }, 1.1);
+      tl.fromTo("#end-where-text", { yPercent: 105 }, { yPercent: 0, duration: 0.45, ease: "power3.out" }, 1.7);
+      tl.set({}, {}, 4.7);
+      window.__timelines["end"] = tl;
+    })();
+  </script>
+</template>

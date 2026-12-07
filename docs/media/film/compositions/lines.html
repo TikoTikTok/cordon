@@ -1,0 +1,80 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+    /* One line at a time, in the band above the page. It rises from behind the band's lower edge and leaves upward. */
+    .lines-row {
+      position: absolute;
+      left: 106px;
+      top: 18px;
+      width: 1708px;
+      height: 88px;
+      overflow: hidden;
+    }
+    .lines-text {
+      position: absolute;
+      left: 0;
+      top: 0;
+      height: 88px;
+      font-family: Inter, sans-serif;
+      font-size: 64px;
+      line-height: 88px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      color: #04130d;
+      white-space: nowrap;
+    }
+  </style>
+
+  <!-- Seven lines, one per beat. Every line says only what the recording shows at that moment. -->
+  <!-- The times follow the take in assets/take.json; a new take: set them again (README). -->
+  <div
+    id="root"
+    data-composition-id="lines"
+    data-width="1920"
+    data-height="1080"
+    data-composition-variables='[
+      {"id":"line1","type":"string","label":"Line 1: closed","default":"Four lab machines. Nothing gets out."},
+      {"id":"line2","type":"string","label":"Line 2: the uplink","default":"Opening it is a decision."},
+      {"id":"line3","type":"string","label":"Line 3: one rule","default":"One rule lets the web out."},
+      {"id":"line4","type":"string","label":"Line 4: traffic","default":"Watch what passes, and what is dropped."},
+      {"id":"line5","type":"string","label":"Line 5: a packet","default":"Find a packet. Open it."},
+      {"id":"line6","type":"string","label":"Line 6: layers","default":"Every layer, linked to its bytes."},
+      {"id":"line7","type":"string","label":"Line 7: HTTP","default":"HTTP rebuilt. JSON as a tree."}
+    ]'
+  >
+    <div id="lines-1" class="clip lines-row" data-start="0" data-duration="3.23" data-track-index="1"><div id="lines-1-text" class="lines-text" data-var-text="line1">Four lab machines. Nothing gets out.</div></div>
+    <div id="lines-2" class="clip lines-row" data-start="3.38" data-duration="5.38" data-track-index="1"><div id="lines-2-text" class="lines-text" data-var-text="line2">Opening it is a decision.</div></div>
+    <div id="lines-3" class="clip lines-row" data-start="8.96" data-duration="7.45" data-track-index="1"><div id="lines-3-text" class="lines-text" data-var-text="line3">One rule lets the web out.</div></div>
+    <div id="lines-4" class="clip lines-row" data-start="16.61" data-duration="3.88" data-track-index="1"><div id="lines-4-text" class="lines-text" data-var-text="line4">Watch what passes, and what is dropped.</div></div>
+    <div id="lines-5" class="clip lines-row" data-start="20.69" data-duration="6.68" data-track-index="1"><div id="lines-5-text" class="lines-text" data-var-text="line5">Find a packet. Open it.</div></div>
+    <div id="lines-6" class="clip lines-row" data-start="27.57" data-duration="2.69" data-track-index="1"><div id="lines-6-text" class="lines-text" data-var-text="line6">Every layer, linked to its bytes.</div></div>
+    <div id="lines-7" class="clip lines-row" data-start="30.46" data-duration="4.66" data-track-index="1"><div id="lines-7-text" class="lines-text" data-var-text="line7">HTTP rebuilt. JSON as a tree.</div></div>
+  </div>
+
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      // [text, start, end]: rise in over 0.4 s, hold still, leave upward in the last 0.24 s.
+      const rows = [
+        ["#lines-1-text", 0, 3.23],
+        ["#lines-2-text", 3.38, 8.76],
+        ["#lines-3-text", 8.96, 16.41],
+        ["#lines-4-text", 16.61, 20.49],
+        ["#lines-5-text", 20.69, 27.37],
+        ["#lines-6-text", 27.57, 30.26],
+        ["#lines-7-text", 30.46, 35.12],
+      ];
+      rows.forEach(([text, start, end], i) => {
+        // The first line is already there on frame 0: the opening frame is the poster.
+        if (i === 0) tl.set(text, { yPercent: 0 }, 0);
+        else tl.fromTo(text, { yPercent: 105 }, { yPercent: 0, duration: 0.4, ease: "power3.out" }, start);
+        tl.fromTo(text, { yPercent: 0 }, { yPercent: -105, duration: 0.2, ease: "power2.in", immediateRender: false }, end - 0.24);
+      });
+      tl.set({}, {}, 35.22);
+      window.__timelines["lines"] = tl;
+    })();
+  </script>
+</template>

@@ -33,6 +33,7 @@ type Event struct {
 }
 
 type runtime struct {
+	simEngine    bool // dry-run: the rule engine judges simulated packets, nothing is intercepted
 	id           string
 	status       string // stopped | starting | running | degraded | error
 	err          string
@@ -97,7 +98,7 @@ func New(dataDir string, dryRun, elevated bool) (*Manager, error) {
 	m.sys = &sysnet.Sys{DryRun: dryRun, Log: func(level, msg string) { m.Log(level, "system", "", msg) }}
 	exe, _ := os.Executable()
 	dir := filepath.Dir(exe)
-	if err := fw.Load(dir, filepath.Join(dir, "windivert"), dataDir); err != nil {
+	if err := fw.Load(dir, filepath.Join(dir, "windivert"), dataDir); err != nil && !dryRun {
 		m.engine = err.Error()
 	}
 	return m, nil
@@ -204,7 +205,7 @@ func (m *Manager) recover() {
 func (m *Manager) stopServices(rt *runtime) {
 	m.mu.Lock()
 	d, q, e := rt.dhcp, rt.dns, rt.engine
-	rt.dhcp, rt.dns, rt.engine, rt.filter = nil, nil, nil, nil
+	rt.dhcp, rt.dns, rt.engine, rt.filter, rt.simEngine = nil, nil, nil, nil, false
 	rt.dhcpRef.Store(nil)
 	rt.dhcpBind, rt.dnsBind, rt.engineKey = "", "", ""
 	rt.dhcpErr, rt.dnsErr, rt.fwErr = "", "", ""
@@ -282,6 +283,24 @@ func (m *Manager) applyTraffic(rt *runtime, n *model.Network, enforcing bool) {
 				return out
 			}, ch)
 		}
+		host := n.HostAddr()
+		rec.SetJudge(func(raw []byte) bool {
+			m.mu.Lock()
+			f := rt.filter
+			m.mu.Unlock()
+			p, ok := fw.Parse(raw)
+			if f == nil || !ok {
+				return true
+			}
+			chain := fw.Forward
+			switch {
+			case p.Dst == host || p.Dst.IsMulticast() || p.Dst == netip.AddrFrom4([4]byte{255, 255, 255, 255}):
+				chain = fw.Input
+			case p.Src == host:
+				chain = fw.Output
+			}
+			return f.Decide(chain, p, time.Now()).Allow
+		})
 		rec.SetSource("simulated", "Dry-run mode: this traffic is made up so the page can be explored. It is not real.")
 	case rt.sniffer == nil:
 		sn, err := m.sniff(host, func(raw []byte) { rec.Observe(raw, true) })
@@ -445,7 +464,7 @@ func (m *Manager) applyEngine(rt *runtime, n *model.Network) bool {
 	stopEngine := func(reason string) {
 		m.mu.Lock()
 		e := rt.engine
-		rt.engine, rt.filter, rt.engineKey, rt.fwErr = nil, nil, "", reason
+		rt.engine, rt.filter, rt.engineKey, rt.fwErr, rt.simEngine = nil, nil, "", reason, false
 		m.mu.Unlock()
 		if e != nil {
 			e.Stop()
@@ -457,7 +476,7 @@ func (m *Manager) applyEngine(rt *runtime, n *model.Network) bool {
 	}
 	pol := m.compile(rt, n)
 	key := n.Subnet().String()
-	if rt.engine != nil && rt.engineKey == key {
+	if rt.enforcing() && rt.engineKey == key {
 		rt.filter.SetPolicy(pol)
 		return true
 	}
@@ -467,8 +486,10 @@ func (m *Manager) applyEngine(rt *runtime, n *model.Network) bool {
 		return false
 	}
 	if m.DryRun {
-		m.set(func() { rt.fwErr = "dry-run: packet engine not started" })
-		return false
+		f := fw.NewFilter(pol)
+		m.set(func() { rt.filter, rt.simEngine, rt.engineKey, rt.fwErr = f, true, key, "" })
+		m.Log("ok", "firewall", n.Name, "dry-run: rule engine judging simulated traffic on "+key+" (nothing is intercepted)")
+		return true
 	}
 	f := fw.NewFilter(pol)
 	e, err := fw.Start(f, n.Subnet())
@@ -966,3 +987,7 @@ func (m *Manager) Shutdown() {
 		m.stop(it.rt, it.n)
 	}
 }
+
+// enforcing reports whether a rule engine judges this network's packets:
+// the WinDivert engine, or in dry-run the same rules on simulated traffic.
+func (rt *runtime) enforcing() bool { return rt.engine != nil || rt.simEngine }
