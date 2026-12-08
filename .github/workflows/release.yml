@@ -1,0 +1,62 @@
+name: release
+
+# Push a tag like v0.1.0 (matching Version in internal/core/manager.go) to
+# build cordon.exe from that commit and publish it as a GitHub release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write      # create the release
+      id-token: write      # sign the build provenance
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false     # a release is built from a clean module download
+      - name: tag matches the app version
+        shell: bash
+        run: |
+          v="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/core/manager.go)"
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match Version $v"; exit 1
+          fi
+      - name: modules match go.sum
+        run: go mod verify
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: go test ./...
+      - name: known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: Windows resources are reproducible
+        shell: bash
+        run: |
+          go generate ./...
+          git diff --exit-code -- rsrc_windows_amd64.syso winres/cordon.ico
+      - name: build
+        run: go build -trimpath -ldflags "-s -w -H windowsgui" -o cordon.exe .
+      - name: checksum
+        shell: bash
+        run: sha256sum cordon.exe > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: cordon.exe
+      - name: publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" cordon.exe SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --title "Cordon $GITHUB_REF_NAME" \
+            --notes-file .github/release-notes.md

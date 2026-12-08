@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<!-- docs/media/logo.svg drawn for 16-24 px: a heavier shield, no tile inset, the triangle's lines dropped. -->
+<rect width="64" height="64" rx="12" fill="#0c1116"/>
+<path d="M32 6l22 8.5v16.5c0 14-9.2 23.8-22 28.6C19.2 54.8 10 45 10 31V14.5z" fill="#34d399" fill-opacity=".14" stroke="#34d399" stroke-width="6" stroke-linejoin="round"/>
+<circle cx="32" cy="22" r="6" fill="#34d399"/>
+<circle cx="22.5" cy="38" r="6" fill="#34d399"/>
+<circle cx="41.5" cy="38" r="6" fill="#34d399"/>
+</svg>

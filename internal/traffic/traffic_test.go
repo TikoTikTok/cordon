@@ -94,6 +94,10 @@ func TestLearnDNS(t *testing.T) {
 }
 
 func TestPacketFilterAndInspectorStore(t *testing.T) {
+	// The search's time budget is wall-clock; on a busy test machine it could
+	// end before the matches, which is not what this test is about.
+	defer func(b time.Duration) { searchBudget = b }(searchBudget)
+	searchBudget = time.Minute
 	r := New(netip.MustParsePrefix("10.77.0.0/24"), netip.MustParseAddr("10.77.0.1"))
 	rng := rand.New(rand.NewSource(1))
 	c := netip.MustParseAddr("10.77.0.100")

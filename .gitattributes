@@ -3,3 +3,8 @@
 *.exe binary
 *.dll binary
 *.sys binary
+*.syso binary
+*.ico binary
+*.png binary
+*.gif binary
+*.mp4 binary

@@ -1,6 +1,8 @@
 // Cordon: an isolated-by-default virtual network controller for Windows.
 package main
 
+//go:generate go run ./winres/gen
+
 import (
 	"flag"
 	"fmt"
@@ -107,7 +109,7 @@ func main() {
 		w = webview2.NewWithOptions(webview2.WebViewOptions{
 			AutoFocus:     true,
 			DataPath:      filepath.Join(dir, "window"),
-			WindowOptions: webview2.WindowOptions{Title: title, Width: 1380, Height: 900, Center: true},
+			WindowOptions: webview2.WindowOptions{Title: title, Width: 1380, Height: 900, Center: true, IconId: 1}, // winres: RT_GROUP_ICON 1
 		})
 		if w == nil {
 			alert("The app window could not be created because the Microsoft Edge WebView2 runtime is missing.\n\n"+

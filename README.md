@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/TikoTikTok/cordon/actions/workflows/check.yml"><img src="https://github.com/TikoTikTok/cordon/actions/workflows/check.yml/badge.svg" alt="check"></a>
+  <a href="https://github.com/TikoTikTok/cordon/releases/latest"><img src="https://img.shields.io/github/v/release/TikoTikTok/cordon" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6" alt="Platform: Windows 10/11">
   <img src="https://img.shields.io/github/go-mod/go-version/TikoTikTok/cordon" alt="Go version">
@@ -13,6 +14,7 @@
   <a href="#see-it-run">See it run</a> ·
   <a href="#what-it-does">What it does</a> ·
   <a href="#how-it-works">How it works</a> ·
+  <a href="#download">Download</a> ·
   <a href="#run">Run</a> ·
   <a href="#traffic-monitoring">Traffic</a> ·
   <a href="#packet-inspector">Packet inspector</a> ·
@@ -94,10 +96,27 @@ simulated traffic, so everything on these pages works without administrator righ
   <img src="docs/media/how-it-works.svg" width="100%" alt="Lab devices sit on one adapter of this PC. Cordon gives that adapter an address and runs DHCP, DNS, access control and a stateful rule engine for it. The uplink to the internet is closed by default and opens only through allow rules. Every packet is recorded for the Traffic page and the packet inspector.">
 </p>
 
-## Run
+## Download
+
+Get **`cordon.exe`** from the [latest release](https://github.com/TikoTikTok/cordon/releases/latest).
+It is the whole app: one file, no installer. GitHub Actions builds it from the tagged commit, with
+a pinned Go toolchain, after the tests and a `govulncheck` scan pass. To check your download, compare
+it with the release's `SHA256SUMS.txt` or verify its signed build provenance:
 
 ```powershell
-.\build.ps1          # go vet, go test, build cordon.exe
+Get-FileHash .\cordon.exe -Algorithm SHA256
+gh attestation verify .\cordon.exe --repo TikoTikTok/cordon
+```
+
+The executable is not code-signed, so SmartScreen may warn the first time (**More info → Run
+anyway**). Start with `.\cordon.exe -dry-run` to explore it without any system changes.
+
+## Run
+
+To build it yourself:
+
+```powershell
+.\build.ps1          # go generate, go vet, go test, build cordon.exe
 .\cordon.exe         # asks for administrator rights, opens the Cordon window
 ```
 
@@ -267,6 +286,8 @@ internal/core           reconciles configuration with the running system
 internal/api            loopback HTTP API (session token + Host check)
 ui/                     embedded web interface (no build step)
 scripts/                WinDivert fetch script
+winres/                 app icon + version info, built into rsrc_windows_amd64.syso
+docs/media/             logo, hero animation, demo film and its HyperFrames source
 ```
 
 ## Use responsibly

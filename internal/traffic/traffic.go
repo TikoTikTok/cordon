@@ -759,10 +759,14 @@ func (r *Recorder) rawLocked(id uint64) (*rawPkt, bool) {
 	return r.raws[i], true
 }
 
+// searchBudget bounds how long one packet search may take, so a filter over a
+// full store cannot stall the interface. Tests raise it.
+var searchBudget = 250 * time.Millisecond
+
 // searchPackets returns up to 200 of the newest stored packets matching all
-// terms, within a time budget, and how many packets it looked at.
+// terms, within searchBudget, and how many packets it looked at.
 func searchPackets(raws []*rawPkt, terms []string) ([]Packet, int) {
-	deadline := time.Now().Add(250 * time.Millisecond)
+	deadline := time.Now().Add(searchBudget)
 	var picked []Packet
 	n := 0
 	for i := len(raws) - 1; i >= 0 && len(picked) < 200; i-- {
